@@ -59,3 +59,5 @@ node_modules ni compilados. No se requiere conexión a GitHub para ejecutarlo.
 F02.01: migraciones y pruebas del catálogo en `packages/db/migrations` y `tests/db`. Consultar [runbook](docs/F02/F02.01.md). F02.02 incorpora RLS por transacción y roles separados; los endpoints autenticados siguen pendientes de F03. Ver [runbook RLS](docs/F02/F02.02.md).
 
 F02.03 incorpora ocho tablas operativas con RLS, índices y particiones hash; consultar [modelo operativo](docs/F02/F02.03.md).
+
+F02.04: repositorio transaccional de tickets y worker outbox opcional. Consulte [runbook](docs/F02/F02.04.md).

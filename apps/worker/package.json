@@ -12,6 +12,7 @@
   "dependencies": {
     "@opsentis/config": "workspace:*",
     "bullmq": "^5.60.0",
-    "ioredis": "5.8.2"
+    "ioredis": "5.8.2",
+    "@opsentis/db": "workspace:*"
   }
 }

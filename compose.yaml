@@ -79,8 +79,11 @@ services:
     command: ["node", "apps/worker/dist/main.js"]
     environment:
       OPSENTIS_MODE: sandbox
+      DATABASE_URL: postgresql://opsentis_worker:${WORKER_DB_PASSWORD}@db:5432/opsentis
+      OUTBOX_TENANT_IDS: ${OUTBOX_TENANT_IDS:-}
       REDIS_URL: redis://redis:6379
     depends_on:
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
   collector:
     build: .

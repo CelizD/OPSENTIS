@@ -99,6 +99,9 @@ importers:
       '@opsentis/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@opsentis/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       bullmq:
         specifier: ^5.60.0
         version: 5.81.6(supports-color@7.2.0)
