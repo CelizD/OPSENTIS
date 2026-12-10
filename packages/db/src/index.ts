@@ -60,3 +60,14 @@ export async function withTenantTransaction<T>(
     client.release(discard);
   }
 }
+
+export {
+  ConflictError,
+  createTicket,
+  updateTicket,
+  claimOutbox,
+  settleOutbox,
+  dispatchOutbox,
+  consumeEvent,
+} from "./transactions.js";
+export type { ClaimedEvent } from "./transactions.js";
