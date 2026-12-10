@@ -1,3 +1,5 @@
+import { secretValue } from "./secrets.js";
+export { secretValue } from "./secrets.js";
 export function sandboxConfig(env: NodeJS.ProcessEnv) {
   if (env.OPSENTIS_MODE !== "sandbox")
     throw new Error("OPSENTIS_MODE must be sandbox");
@@ -28,7 +30,7 @@ export function dependencyUrl(
   env: NodeJS.ProcessEnv,
   key: "DATABASE_URL" | "REDIS_URL",
 ): string {
-  const raw = env[key];
+  const raw = secretValue(env, key);
   if (!raw) throw new Error(key + " missing");
   let u: URL;
   try {
@@ -44,11 +46,24 @@ export function dependencyUrl(
     throw new Error(key + " invalid");
   return raw;
 }
+const events = new Set([
+  "started",
+  "stopped",
+  "startup_failed",
+  "redis_unavailable",
+  "outbox_consumed",
+  "heartbeat",
+  "simulated_heartbeat",
+  "queue_error",
+  "enqueue_failed",
+  "outbox_dispatch_failed",
+]);
+const components = new Set(["api", "worker", "collector"]);
 export function log(event: string, component: string) {
   console.log(
     JSON.stringify({
-      event,
-      component,
+      event: events.has(event) ? event : "redacted_event",
+      component: components.has(component) ? component : "unknown",
       at: new Date().toISOString(),
       mode: "sandbox",
     }),

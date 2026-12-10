@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Redis } from "ioredis";
 import type { ProviderSession } from "./oidc.js";
-import { sealSession, openSession } from "./session-crypto.js";
+import { sealSession, openSession, SessionKeyring } from "./session-crypto.js";
 
 const keyOf = (id: string) => "oidc:session:" + id;
 const indexOf = (value: ProviderSession) =>
@@ -13,7 +13,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export class SessionRegistry {
   constructor(
     private readonly redis: Redis,
-    private readonly key: Buffer,
+    private readonly key: Buffer | SessionKeyring,
   ) {}
   async create(
     value: ProviderSession,
@@ -41,7 +41,9 @@ export class SessionRegistry {
       index,
       index + ":revoked",
       keyOf(id),
-      sealSession(value, this.key, id),
+      this.key instanceof SessionKeyring
+        ? this.key.seal(value, id)
+        : sealSession(value, this.key, id),
       ttl,
       now() + ttl,
       startedAt,
@@ -57,7 +59,10 @@ export class SessionRegistry {
   async read(id: string) {
     const encrypted = await this.redis.get(keyOf(id));
     if (!encrypted) throw new Error("Expired");
-    const value = openSession(encrypted, this.key, id);
+    const value =
+      this.key instanceof SessionKeyring
+        ? this.key.open(encrypted, id)
+        : openSession(encrypted, this.key, id);
     if (value.identity.expiresAt <= now()) throw new Error("Expired");
     return { value, encrypted };
   }
@@ -114,8 +119,18 @@ export class SessionRegistry {
     )) as string[];
     if (!result.length) throw new Error("Session changed");
     const sessions: ProviderSession[] = [];
+    let incomplete = false;
     for (let i = 0; i < result.length; i += 2)
-      sessions.push(openSession(result[i + 1]!, this.key, result[i]!));
-    return sessions;
+      try {
+        sessions.push(
+          this.key instanceof SessionKeyring
+            ? this.key.open(result[i + 1]!, result[i]!)
+            : openSession(result[i + 1]!, this.key, result[i]!),
+        );
+      } catch {
+        // Local revocation is already atomic; signal incomplete provider revocation.
+        incomplete = true;
+      }
+    return { sessions, incomplete };
   }
 }

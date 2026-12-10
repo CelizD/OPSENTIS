@@ -23,5 +23,19 @@ db -Atc "SELECT count(*) FROM opsentis.projects WHERE tenant_id='10000000-0000-0
 # Real runtime role cannot self-assign permissions even with tenant context.
 if docker compose exec -T -e PGPASSWORD="$API_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_api -d opsentis -c "UPDATE opsentis.role_assignments SET role='owner'"; then exit 1; fi
 if docker compose exec -T -e PGPASSWORD="$WORKER_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_worker -d opsentis -c "SELECT * FROM opsentis.service_accounts"; then exit 1; fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+next=$(node packages/db/admin/generate-service-token.mjs "$tmp/token")
+replacement=$(cat "$tmp/token")
+rotate() {
+  docker compose exec -T -e ROTATE_TENANT=10000000-0000-0000-0000-000000000001 -e ROTATE_ACCOUNT=60000000-0000-0000-0000-000000000001 -e ROTATE_PREVIOUS_DIGEST="$digest" -e ROTATE_NEXT_DIGEST="$next" db psql -X -v ON_ERROR_STOP=1 -U opsentis -d opsentis < packages/db/admin/rotate-service.sql
+}
+rotate
+if rotate; then exit 1; fi
+docker compose exec -T -e RBAC_TOKEN="$token" -e RBAC_ROTATED="$replacement" -e OIDC_SESSION_KEY="$(openssl rand -hex 32)" -e OIDC_ISSUER=https://id.example/realms/opsentis -e OIDC_CLIENT_ID=opsentis -e OIDC_REDIRECT_URI=https://app.example/auth/callback -e API_PORT=19303 api node --test tests/db/rbac.integration.mjs
+db -c "UPDATE opsentis.service_accounts SET expires_at=now()-interval '1 second' WHERE id='60000000-0000-0000-0000-000000000001'"
+docker compose exec -T -e RBAC_TOKEN="$replacement" -e RBAC_REVOKED=1 -e OIDC_SESSION_KEY="$(openssl rand -hex 32)" -e OIDC_ISSUER=https://id.example/realms/opsentis -e OIDC_CLIENT_ID=opsentis -e OIDC_REDIRECT_URI=https://app.example/auth/callback -e API_PORT=19303 api node --test tests/db/rbac.integration.mjs
+db -c "UPDATE opsentis.service_accounts SET expires_at=now()+interval '1 hour' WHERE id='60000000-0000-0000-0000-000000000001'"
+token=$replacement
 db -c "UPDATE opsentis.service_accounts SET revoked_at=now() WHERE id='60000000-0000-0000-0000-000000000001'"
 docker compose exec -T -e RBAC_TOKEN="$token" -e RBAC_REVOKED=1 -e OIDC_SESSION_KEY="$(openssl rand -hex 32)" -e OIDC_ISSUER=https://id.example/realms/opsentis -e OIDC_CLIENT_ID=opsentis -e OIDC_REDIRECT_URI=https://app.example/auth/callback -e API_PORT=19303 api node --test tests/db/rbac.integration.mjs

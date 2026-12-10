@@ -9,7 +9,7 @@ import {
 } from "@nestjs/common";
 import { Redis } from "ioredis";
 import { SessionRegistry } from "./session-registry.js";
-import { dependencyUrl } from "@opsentis/config";
+import { dependencyUrl, secretValue } from "@opsentis/config";
 import {
   beginLogin,
   exchangeCode,
@@ -20,7 +20,7 @@ import {
   revokeProviderSession,
 } from "./oidc.js";
 import { PublicRoute } from "../authorization/metadata.js";
-import { sessionKey } from "./session-crypto.js";
+import { sessionKey, SessionKeyring } from "./session-crypto.js";
 type Request = {
   ip?: string;
   headers: { cookie?: string; origin?: string };
@@ -46,9 +46,13 @@ function readCookie(req: Request, name: string) {
 @Injectable()
 export class AuthStore implements OnApplicationShutdown {
   readonly config = oidcConfig(process.env);
-  readonly key = this.config
-    ? sessionKey(process.env.OIDC_SESSION_KEY)
-    : undefined;
+  readonly key = this.config ? this.loadKey() : undefined;
+  private loadKey() {
+    const ring = secretValue(process.env, "OIDC_SESSION_KEYRING");
+    const legacy = secretValue(process.env, "OIDC_SESSION_KEY");
+    if (ring && legacy) throw new Error("Ambiguous session key source");
+    return ring ? new SessionKeyring(ring) : sessionKey(legacy);
+  }
   readonly redis = new Redis(dependencyUrl(process.env, "REDIS_URL"), {
     lazyConnect: true,
     connectTimeout: 1000,
@@ -255,12 +259,14 @@ export class AuthController {
       const key = readCookie(req, "session");
       if (key) {
         await this.store.ready();
-        const sessions = await this.store.registry().revokeAll(key);
+        const { sessions, incomplete } = await this.store
+          .registry()
+          .revokeAll(key);
         res.setHeader("Set-Cookie", cookie("session", "", 0));
         const results = await Promise.allSettled(
           sessions.map((s) => revokeProviderSession(config, s)),
         );
-        if (results.some((r) => r.status === "rejected")) {
+        if (incomplete || results.some((r) => r.status === "rejected")) {
           res.status(503).json({
             error: "Local sessions revoked; provider revocation incomplete",
           });

@@ -33,7 +33,12 @@ export NODE_EXTRA_CA_CERTS="$tmp/tls.crt"
 export OIDC_ISSUER=https://localhost:18443/realms/opsentis
 export OIDC_CLIENT_ID=opsentis
 export OIDC_REDIRECT_URI=https://localhost:19302/auth/callback
-export OIDC_SESSION_KEY=$(openssl rand -hex 32)
+export OIDC_SESSION_KEYRING_FILE="$tmp/session-keyring.json"
+node --input-type=module <<'JS'
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+writeFileSync(process.env.OIDC_SESSION_KEYRING_FILE,JSON.stringify({active:"ci",keys:[{id:"ci",key:randomBytes(32).toString("hex"),expiresAt:Math.floor(Date.now()/1000)+3600}]}),{mode:0o600});
+JS
 for i in $(seq 1 90); do
   if curl -fsS --cacert "$tmp/tls.crt" "$OIDC_ISSUER/.well-known/openid-configuration" >/dev/null 2>&1; then break; fi
   sleep 2

@@ -47,6 +47,26 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     const url = (tenant, project) => root + tenant + "/projects/" + project;
     const get = (tenant, project, headers = {}) =>
       fetch(url(tenant, project), { headers });
+    if (process.env.RBAC_ROTATED) {
+      assert.equal((await get(a, p, service)).status, 401);
+      assert.equal(
+        (
+          await get(a, p, {
+            Authorization: "Bearer " + process.env.RBAC_ROTATED,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await get(b, p, {
+            Authorization: "Bearer " + process.env.RBAC_ROTATED,
+          })
+        ).status,
+        401,
+      );
+      return;
+    }
     if (process.env.RBAC_REVOKED) {
       assert.equal((await get(a, p, service)).status, 401);
       return;
@@ -130,7 +150,7 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal(claims.filter((c) => c.status === "fulfilled").length, 1);
     const claim = claims.find((c) => c.status === "fulfilled").value;
     assert.equal((await registry.list(second.id)).activeSessions, 2);
-    assert.equal((await registry.revokeAll(second.id)).length, 2);
+    assert.equal((await registry.revokeAll(second.id)).sessions.length, 2);
     await assert.rejects(registry.read(first.id));
     await assert.rejects(
       registry.create(synthetic, claim.startedAt, first.id, claim.encrypted),
