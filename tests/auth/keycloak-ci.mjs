@@ -285,15 +285,33 @@ try {
     .locator("#kc-info-message a, a[href*='action-token']")
     .first();
   const otp = recoveryPage.locator("#otp");
-  for (let i = 0; i < 4; i++) {
+  const enrollment = recoveryPage.locator("#kc-totp-settings-form");
+  for (let i = 0; i < 6; i++) {
     await Promise.race([
       resetForm.waitFor({ timeout: 15000 }),
       proceed.waitFor({ timeout: 15000 }),
       otp.waitFor({ timeout: 15000 }),
+      enrollment.waitFor({ timeout: 15000 }),
     ]).catch(() => {});
     if (await resetForm.isVisible()) break;
     if (await proceed.isVisible()) {
       await proceed.click();
+      continue;
+    }
+    if (await enrollment.isVisible()) {
+      const manualLink = recoveryPage.locator("#mode-manual");
+      if (await manualLink.isVisible()) await manualLink.click();
+      const newSecret = await recoveryPage
+        .locator("#kc-totp-secret-key")
+        .innerText({ timeout: 15000 });
+      await recoveryPage.locator("#totp").fill(totp(newSecret));
+      const userLabel = recoveryPage.locator("#userLabel");
+      if (await userLabel.count())
+        await userLabel.fill("Recovery authenticator");
+      await enrollment
+        .locator("input[type=submit],button[type=submit]")
+        .first()
+        .click();
       continue;
     }
     if (await otp.isVisible()) {
