@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run exclusively with the sandbox database administrator connection.
+# Run with the dedicated migration owner; administrator only for legacy bootstrap.
 set -eu
 umask 077
 script=$(mktemp)
@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS opsentis_migrations.applied (
 SQL
   for file in migrations/[0-9][0-9][0-9]_*.sql; do
     name=${file##*/}
+    number=${name%%_*}
+    if [ "$number" -gt "${1:-999}" ]; then continue; fi
     case "$name" in *[!a-zA-Z0-9_.-]*) exit 1;; esac
     checksum=$(sha256sum "$file" | cut -d ' ' -f 1)
     printf "SELECT EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s') AS applied, EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s' AND checksum <> '%s') AS changed %s\n" "$name" "$name" "$checksum" '\gset'

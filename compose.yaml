@@ -11,7 +11,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-  migrate:
+  bootstrap:
     image: postgres:17
     environment:
       PGHOST: db
@@ -19,9 +19,23 @@ services:
       PGDATABASE: opsentis
       PGPASSWORD: ${POSTGRES_PASSWORD:?set sandbox password}
       API_DB_PASSWORD: ${API_DB_PASSWORD:?set separate sandbox API password}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?set sandbox worker password}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?set sandbox migration password}
     volumes: ["./packages/db:/migrations:ro"]
     command: ["sh", "/migrations/provision-sandbox.sh"]
     depends_on:
+      db: { condition: service_healthy }
+  migrate:
+    image: postgres:17
+    environment:
+      PGHOST: db
+      PGUSER: opsentis_migrator
+      PGDATABASE: opsentis
+      PGPASSWORD: ${MIGRATION_DB_PASSWORD:?set sandbox migration password}
+    volumes: ["./packages/db:/migrations:ro"]
+    command: ["sh", "/migrations/migrate.sh"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
       db: { condition: service_healthy }
   redis:
     image: redis:7

@@ -33,11 +33,14 @@ jobs:
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123
           API_DB_PASSWORD: sandboxApiOnly12345
+          WORKER_DB_PASSWORD: sandboxWorkerOnly12345
+          MIGRATION_DB_PASSWORD: sandboxMigrationOnly12345
         run: |
           docker compose config --quiet
           docker compose up -d --wait db
           sh tests/db/catalog-ci.sh
           docker compose up -d --build --wait
+          sh tests/db/rls-ci.sh
           curl --fail http://127.0.0.1:3001/health/ready
           curl --fail http://127.0.0.1:3000/overview
           docker compose exec -T db psql -U opsentis -d opsentis -c "CREATE TABLE IF NOT EXISTS sandbox_persistence (id integer PRIMARY KEY); INSERT INTO sandbox_persistence VALUES (1) ON CONFLICT DO NOTHING;"
@@ -53,4 +56,6 @@ jobs:
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123
           API_DB_PASSWORD: sandboxApiOnly12345
+          WORKER_DB_PASSWORD: sandboxWorkerOnly12345
+          MIGRATION_DB_PASSWORD: sandboxMigrationOnly12345
         run: docker compose down -v

@@ -43,7 +43,7 @@ pnpm audit
 ```
 
 Para levantar todos los servicios: copiar `.env.example` a `.env`, reemplazar
-POSTGRES_PASSWORD y API_DB_PASSWORD por contraseñas locales alfanuméricas distintas (API mínimo 16 caracteres), ejecutar
+POSTGRES_PASSWORD, API_DB_PASSWORD, WORKER_DB_PASSWORD y MIGRATION_DB_PASSWORD por contraseñas locales alfanuméricas distintas (roles mínimo 16 caracteres), ejecutar
 `docker compose up --build -d --wait`. Abrir http://localhost:3000 y
 http://localhost:3001/health/ready. Detener con `docker compose down` (conserva
 volúmenes). `docker compose down -v` elimina datos de sandbox intencionalmente.
@@ -56,4 +56,4 @@ node_modules ni compilados. No se requiere conexión a GitHub para ejecutarlo.
 
 ## F02 — persistencia
 
-F02.01: migraciones y pruebas del catálogo en `packages/db/migrations` y `tests/db`. Consultar [runbook](docs/F02/F02.01.md). Sin acceso a datos desde la API hasta F02.02/F03.
+F02.01: migraciones y pruebas del catálogo en `packages/db/migrations` y `tests/db`. Consultar [runbook](docs/F02/F02.01.md). F02.02 incorpora RLS por transacción y roles separados; los endpoints autenticados siguen pendientes de F03. Ver [runbook RLS](docs/F02/F02.02.md).
