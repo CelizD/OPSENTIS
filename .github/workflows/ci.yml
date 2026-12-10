@@ -53,6 +53,7 @@ jobs:
           docker compose logs worker | grep "heartbeat"
           docker compose stop worker
           docker compose logs worker | grep '"event":"stopped"'
+          sh tests/db/lifecycle-ci.sh
           test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq worker)")" = 0
       - if: always()
         env:
