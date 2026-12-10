@@ -43,7 +43,7 @@ jobs:
           docker compose config --quiet
           docker compose up -d --wait db
           sh tests/db/catalog-ci.sh
-          docker compose up -d --build --wait
+          docker compose up -d --build --wait || { docker compose logs --tail 50 redis api worker; exit 1; }
           sh tests/db/rls-ci.sh
           sh tests/db/operational-ci.sh
           sh tests/db/transactions-ci.sh
