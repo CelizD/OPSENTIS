@@ -2,7 +2,7 @@
 
 Producto propuesto de Volantius. Documentación v1.0, 09 diciembre 2026.
 
-Este paquete define las 18 fases (F00–F17) y 107 subfases, no contiene una aplicación implementada. La primera actividad es ratificar F00.
+Este paquete define las 18 fases (F00–F17) y 107 subfases, incluye la base F01 implementada en sandbox; el estado de cada fase se registra en la matriz de trazabilidad.
 
 ## Lectura
 
