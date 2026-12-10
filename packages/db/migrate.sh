@@ -23,10 +23,17 @@ SQL
     name=${file##*/}
     case "$name" in *[!a-zA-Z0-9_.-]*) exit 1;; esac
     checksum=$(sha256sum "$file" | cut -d ' ' -f 1)
-    printf "SELECT EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s') AS applied, EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s' AND checksum <> '%s') AS changed \\\\gset\n" "$name" "$name" "$checksum"
-    printf '\\if :changed\nDO $$ BEGIN RAISE EXCEPTION '\''Migration checksum mismatch'\''; END $$;\n\\endif\n\\if :applied\n\\else\n'
+    printf "SELECT EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s') AS applied, EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s' AND checksum <> '%s') AS changed %s\n" "$name" "$name" "$checksum" '\gset'
+    cat <<'PSQL'
+\if :changed
+DO $$ BEGIN RAISE EXCEPTION 'Migration checksum mismatch'; END $$;
+\endif
+\if :applied
+\else
+PSQL
     cat "$file"
-    printf "\nINSERT INTO opsentis_migrations.applied(filename, checksum) VALUES ('%s', '%s');\n\\endif\n" "$name" "$checksum"
+    printf "\nINSERT INTO opsentis_migrations.applied(filename, checksum) VALUES ('%s', '%s');\n" "$name" "$checksum"
+    printf '%s\n' '\endif'
   done
   cat <<'SQL'
 COMMIT;
