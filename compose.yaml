@@ -11,6 +11,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  migrate:
+    image: postgres:17
+    environment:
+      PGHOST: db
+      PGUSER: opsentis
+      PGDATABASE: opsentis
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set sandbox password}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?set separate sandbox API password}
+    volumes: ["./packages/db:/migrations:ro"]
+    command: ["sh", "/migrations/provision-sandbox.sh"]
+    depends_on:
+      db: { condition: service_healthy }
   redis:
     image: redis:7
     command: ["redis-server", "--appendonly", "yes"]
@@ -24,10 +36,11 @@ services:
     build: .
     environment:
       OPSENTIS_MODE: sandbox
-      DATABASE_URL: postgresql://opsentis:${POSTGRES_PASSWORD}@db:5432/opsentis
+      DATABASE_URL: postgresql://opsentis_api:${API_DB_PASSWORD}@db:5432/opsentis
       REDIS_URL: redis://redis:6379
     ports: ["127.0.0.1:3001:3001"]
     depends_on:
+      migrate: { condition: service_completed_successfully }
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
     healthcheck:

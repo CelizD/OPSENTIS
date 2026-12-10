@@ -1,4 +1,4 @@
-name: F01 CI
+name: OPSENTIS CI
 on:
   pull_request:
   push:
@@ -32,8 +32,11 @@ jobs:
       - name: Docker smoke
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123
+          API_DB_PASSWORD: sandboxApiOnly12345
         run: |
           docker compose config --quiet
+          docker compose up -d --wait db
+          sh tests/db/catalog-ci.sh
           docker compose up -d --build --wait
           curl --fail http://127.0.0.1:3001/health/ready
           curl --fail http://127.0.0.1:3000/overview
@@ -49,4 +52,5 @@ jobs:
       - if: always()
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123
+          API_DB_PASSWORD: sandboxApiOnly12345
         run: docker compose down -v

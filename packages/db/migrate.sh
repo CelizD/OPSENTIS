@@ -1,0 +1,35 @@
+#!/bin/sh
+# Run exclusively with the sandbox database administrator connection.
+set -eu
+umask 077
+script=$(mktemp)
+trap 'rm -f "$script"' EXIT HUP INT TERM
+cd "$(dirname "$0")"
+# A single psql session and transaction: the advisory lock serializes migration
+# runners; ledger writes and DDL are committed together.
+{
+  cat <<'SQL'
+BEGIN;
+SELECT pg_advisory_xact_lock(6842201);
+CREATE SCHEMA IF NOT EXISTS opsentis_migrations;
+REVOKE ALL ON SCHEMA opsentis_migrations FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS opsentis_migrations.applied (
+  filename text PRIMARY KEY,
+  checksum text NOT NULL,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+SQL
+  for file in migrations/[0-9][0-9][0-9]_*.sql; do
+    name=${file##*/}
+    case "$name" in *[!a-zA-Z0-9_.-]*) exit 1;; esac
+    checksum=$(sha256sum "$file" | cut -d ' ' -f 1)
+    printf "SELECT EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s') AS applied, EXISTS (SELECT 1 FROM opsentis_migrations.applied WHERE filename = '%s' AND checksum <> '%s') AS changed \\\\gset\n" "$name" "$name" "$checksum"
+    printf '\\if :changed\nDO $$ BEGIN RAISE EXCEPTION '\''Migration checksum mismatch'\''; END $$;\n\\endif\n\\if :applied\n\\else\n'
+    cat "$file"
+    printf "\nINSERT INTO opsentis_migrations.applied(filename, checksum) VALUES ('%s', '%s');\n\\endif\n" "$name" "$checksum"
+  done
+  cat <<'SQL'
+COMMIT;
+SQL
+} > "$script"
+psql -X -v ON_ERROR_STOP=1 -f "$script"
