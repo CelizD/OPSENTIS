@@ -1,0 +1,895 @@
+[
+  {
+    "id": "F00",
+    "title": "Especificaciones, arquitectura y gobierno",
+    "dependencies": "Ninguna",
+    "goal": "Congelar alcance y decisiones antes del código.",
+    "blocks": [
+      {
+        "id": "F00.01",
+        "title": "Catálogo del producto",
+        "implementation": "Definir personas, casos de uso por producto, límites de operación, niveles de servicio y MVP; registrar explícitamente lo que queda fuera.",
+        "acceptance": "Trazar cada caso de uso a requisito y propietario; detectar requisitos huérfanos.",
+        "deliverables": "PRODUCT_SCOPE.md"
+      },
+      {
+        "id": "F00.02",
+        "title": "Arquitectura y contratos",
+        "implementation": "Dibujar límites web/API/worker/collector, flujos de red, zonas de confianza, ADR y modelo de despliegue; definir contratos versionados.",
+        "acceptance": "Revisión de amenazas y de dependencias; comprobar ausencia de acceso directo a BDs ajenas.",
+        "deliverables": "ARCHITECTURE.md; ADR/"
+      },
+      {
+        "id": "F00.03",
+        "title": "Modelo de datos y privacidad",
+        "implementation": "Modelar tenancy, retención, clasificación de datos, minimización de PII y flujos de borrado; identificar propietarios de datos.",
+        "acceptance": "Revisar relaciones y restricciones compuestas; verificar escenarios de eliminación y retención.",
+        "deliverables": "DATA_MODEL.md; DATA_GOVERNANCE.md"
+      },
+      {
+        "id": "F00.04",
+        "title": "SLO, pruebas y planificación",
+        "implementation": "Definir indicadores, objetivos iniciales, escenarios negativos, gates y matriz de trazabilidad; estimar capacidad y costes.",
+        "acceptance": "Revisar que cada requisito tenga prueba y gate; documentar supuestos de capacidad.",
+        "deliverables": "SLO.md; TEST_MATRIX.md"
+      },
+      {
+        "id": "F00.05",
+        "title": "Aprobación y cierre",
+        "implementation": "Registrar decisiones aceptadas, pendientes bloqueantes, dependencias externas, alcance de piloto y firma de responsables.",
+        "acceptance": "No hay decisión crítica abierta sin aceptación explícita; verificar hashes de especificaciones.",
+        "deliverables": "CLOSE_F00.md"
+      }
+    ]
+  },
+  {
+    "id": "F01",
+    "title": "Repositorio y arquitectura base",
+    "dependencies": "F00",
+    "goal": "Construir base reproducible y automatizada.",
+    "blocks": [
+      {
+        "id": "F01.01",
+        "title": "Monorepo y toolchain",
+        "implementation": "Crear apps/web, api, worker, collector; packages/contracts, domain, db, integrations, ui, config; fijar Node LTS y pnpm mediante lockfile y engines.",
+        "acceptance": "Instalación limpia reproducible; lint, format y typecheck por workspace.",
+        "deliverables": "pnpm-workspace.yaml; package.json"
+      },
+      {
+        "id": "F01.02",
+        "title": "Shell web y API",
+        "implementation": "Crear Next.js con rutas protegibles, navegación, temas, accesibilidad; NestJS con /health/live y /health/ready; contratos iniciales compartidos.",
+        "acceptance": "Probar render, rutas desconocidas, health y readiness ante dependencia caída.",
+        "deliverables": "apps/web; apps/api"
+      },
+      {
+        "id": "F01.03",
+        "title": "Worker y collector",
+        "implementation": "Inicializar proceso de jobs y collector aislado; shutdown ordenado, validación de entorno, logs JSON sin secretos; no habilitar acciones remotas.",
+        "acceptance": "Arranque/fallo por env inválido, cierre con jobs en curso; prueba sin credenciales.",
+        "deliverables": "apps/worker; apps/collector"
+      },
+      {
+        "id": "F01.04",
+        "title": "Docker y desarrollo",
+        "implementation": "Crear Dockerfiles multi-stage no root, compose con PostgreSQL/Redis locales y .env.example; separar secretos y volúmenes.",
+        "acceptance": "Build limpio, compose config, readiness y reinicio sin pérdida de datos.",
+        "deliverables": "compose.yaml; Dockerfiles"
+      },
+      {
+        "id": "F01.05",
+        "title": "CI y calidad",
+        "implementation": "Configurar GitHub Actions con lockfile, lint, typecheck, unit, integration, build, e2e smoke, auditoría de dependencias y análisis de secretos.",
+        "acceptance": "Pipeline en PR y main; fallo deliberado impide merge; verificar permisos mínimos de workflow.",
+        "deliverables": ".github/workflows/ci.yml"
+      },
+      {
+        "id": "F01.06",
+        "title": "Cierre técnico",
+        "implementation": "Documentar comandos, dependencias, arquitectura real, resultados CI y manifiesto de evidencia.",
+        "acceptance": "Clon limpio y build en runner verificable; sin secretos ni findings bloqueantes.",
+        "deliverables": "CLOSE_F01.md"
+      }
+    ]
+  },
+  {
+    "id": "F02",
+    "title": "Persistencia y aislamiento multi-tenant",
+    "dependencies": "F01",
+    "goal": "Persistencia relacional segura y migraciones verificables.",
+    "blocks": [
+      {
+        "id": "F02.01",
+        "title": "Esquemas y migraciones",
+        "implementation": "Crear organizations, memberships, projects, environments, services con claves UUID y tenant_id; migraciones SQL revisadas; app role no propietario.",
+        "acceptance": "Aplicar desde vacío y actualizar versión anterior; rechazar claves cruzadas entre tenants.",
+        "deliverables": "packages/db/migrations"
+      },
+      {
+        "id": "F02.02",
+        "title": "RLS y contexto",
+        "implementation": "Activar y forzar RLS en tablas tenant; SET LOCAL dentro de transacciones, roles separados para API, workers y migraciones; políticas deny-by-default.",
+        "acceptance": "Dos tenants con datos idénticos, SELECT/INSERT/UPDATE/DELETE cruzados denegados; pool no fuga contexto.",
+        "deliverables": "policies.sql; rls.integration.test.ts"
+      },
+      {
+        "id": "F02.03",
+        "title": "Datos operativos",
+        "implementation": "Crear checks, check_runs, alerts, incidents, tickets, integrations, audit_events, outbox e índices por tenant y fecha; estructurar particiones de eventos.",
+        "acceptance": "Restricciones de dominio y unicidad; EXPLAIN en consultas críticas y paginación estable.",
+        "deliverables": "operational migrations"
+      },
+      {
+        "id": "F02.04",
+        "title": "Transacciones e idempotencia",
+        "implementation": "Implementar repositorios, transacciones, optimistic locking, idempotency keys y outbox; workers reclaman mensajes con bloqueo controlado.",
+        "acceptance": "Duplicados y fallos entre commit/publicación; concurrencia y reintento no repiten efecto.",
+        "deliverables": "packages/db; outbox worker"
+      },
+      {
+        "id": "F02.05",
+        "title": "Ciclo de vida",
+        "implementation": "Implementar exportación acotada, borrado por tenant con confirmación, políticas de retención y backups cifrados; separar datos inmutables de PII.",
+        "acceptance": "Restauración aislada y pruebas de retención, borrado y recuperación ante migración fallida.",
+        "deliverables": "retention jobs; backup runbook"
+      },
+      {
+        "id": "F02.06",
+        "title": "Cierre",
+        "implementation": "Acreditar RLS con usuarios reales de DB, migraciones, rollback/forward-fix y restore en entorno de prueba.",
+        "acceptance": "Pruebas con PostgreSQL real, no mocks; evidencia de ausencia de accesos cruzados.",
+        "deliverables": "CLOSE_F02.md"
+      }
+    ]
+  },
+  {
+    "id": "F03",
+    "title": "Seguridad, identidad y autorización",
+    "dependencies": "F02",
+    "goal": "Autenticación federada y privilegio mínimo.",
+    "blocks": [
+      {
+        "id": "F03.01",
+        "title": "OIDC y MFA",
+        "implementation": "Integrar Keycloak mediante authorization code + PKCE, validar issuer/audience/firma/exp/nonce; cookies HttpOnly Secure SameSite; MFA para roles privilegiados.",
+        "acceptance": "JWT inválido, replay, login/logout, renovación, MFA y expiración probados con proveedor real.",
+        "deliverables": "auth module; realm export sin secretos"
+      },
+      {
+        "id": "F03.02",
+        "title": "Roles y autorización",
+        "implementation": "Implementar RBAC por organización y proyecto, scopes de servicio, matriz de permisos y verificación central de cada handler; roles sin herencia implícita.",
+        "acceptance": "Pruebas negativas por acción, recurso y tenant; API niega aunque UI oculte botón.",
+        "deliverables": "authorization module"
+      },
+      {
+        "id": "F03.03",
+        "title": "Sesión y recuperación",
+        "implementation": "Revocar sesiones locales y proveedor, rotación de refresh, recovery vía IdP, elevación temporal y acceso de emergencia con doble aprobación.",
+        "acceptance": "Revocar en dos dispositivos; comprobar que tokens antiguos no autorizan tras ventana definida.",
+        "deliverables": "session tests; recovery runbook"
+      },
+      {
+        "id": "F03.04",
+        "title": "Secretos y webhooks",
+        "implementation": "Cifrar credenciales con gestor de secretos, rotación, HMAC con timestamp y nonce, rate limit y control de egress; filtrar logs.",
+        "acceptance": "Firma incorrecta, duplicados, expiración, secreto revocado y SSRF intentado son rechazados.",
+        "deliverables": "secret adapter; webhook middleware"
+      },
+      {
+        "id": "F03.05",
+        "title": "Auditoría y privacidad",
+        "implementation": "Registrar actor, tenant, acción, target, resultado, correlación; exportación restringida, redacción, retención y detección de manipulación.",
+        "acceptance": "Auditar operaciones sensibles y fallos sin registrar tokens ni contenido innecesario.",
+        "deliverables": "audit module"
+      },
+      {
+        "id": "F03.06",
+        "title": "Cierre seguridad",
+        "implementation": "Ejecutar threat model, SAST, dependency/secret scans, OWASP DAST en staging y pruebas de abuso; resolver críticos/altos.",
+        "acceptance": "Sin críticos/altos abiertos no aceptados; prueba de aislamiento, revocación y restauración de secretos.",
+        "deliverables": "CLOSE_F03.md"
+      }
+    ]
+  },
+  {
+    "id": "F04",
+    "title": "Catálogo e integraciones de proyectos",
+    "dependencies": "F03",
+    "goal": "Inventario independiente de proveedores y onboarding verificable.",
+    "blocks": [
+      {
+        "id": "F04.01",
+        "title": "Inventario CMDB",
+        "implementation": "CRUD versionado de proyectos, ambientes, servicios, propietarios, dependencias y etiquetas; alta sin secretos.",
+        "acceptance": "Prueba unicidad, permisos, soft delete y dependencias cíclicas según regla.",
+        "deliverables": "project module; UI catalog"
+      },
+      {
+        "id": "F04.02",
+        "title": "Conectores",
+        "implementation": "Definir interfaz capabilities, discover, check, sync, redact y revoke; adaptadores sandbox y simulador; timeouts y circuit breaker.",
+        "acceptance": "Contract tests comunes, proveedor 429/500, credencial expirada y desconexión.",
+        "deliverables": "packages/integrations"
+      },
+      {
+        "id": "F04.03",
+        "title": "Onboarding asistido",
+        "implementation": "Wizard con prueba de conexión, permisos solicitados, validación allowlist, mapping de ambiente y estado inicial desconocido.",
+        "acceptance": "Onboarding, fallo parcial, reintento, revocación y modificación auditados.",
+        "deliverables": "integration wizard"
+      },
+      {
+        "id": "F04.04",
+        "title": "Inventario Volantius",
+        "implementation": "Registrar plantillas de QSS, TAVORA, VINCLEA, BARBETHEUS, AULENTIS, KERN; no marcar activos hasta verificación de titularidad y credenciales.",
+        "acceptance": "Datos de demo separados; validar que no haya URLs o métricas inventadas en producción.",
+        "deliverables": "seed templates"
+      },
+      {
+        "id": "F04.05",
+        "title": "Sync y reconciliación",
+        "implementation": "Sincronización incremental por cursor, snapshot, upsert idempotente y reconciliación de recursos eliminados; mostrar freshness.",
+        "acceptance": "Desorden, duplicados, paginación, desconexión y reanudación; evitar borrado por fallo temporal.",
+        "deliverables": "sync jobs"
+      },
+      {
+        "id": "F04.06",
+        "title": "Cierre",
+        "implementation": "Validar al menos un proyecto piloto en entorno autorizado y documentar limitaciones por conector.",
+        "acceptance": "Prueba de alta y revocación real; permisos mínimos y tráfico saliente registrado.",
+        "deliverables": "CLOSE_F04.md"
+      }
+    ]
+  },
+  {
+    "id": "F05",
+    "title": "Monitoreo de infraestructura y servicios",
+    "dependencies": "F04",
+    "goal": "Checks confiables y estado explícito.",
+    "blocks": [
+      {
+        "id": "F05.01",
+        "title": "Checks activos",
+        "implementation": "Crear checks HTTP(S), DNS, TCP, expiración TLS y heartbeat con intervalos, timeout y validación SSRF; restricción de redes privadas salvo collector autorizado.",
+        "acceptance": "Pruebas timeout, DNS rebinding, redirect inseguro, cert expirado y status inesperado.",
+        "deliverables": "check engine"
+      },
+      {
+        "id": "F05.02",
+        "title": "Collector de infraestructura",
+        "implementation": "Registrar agentes por identidad rotatoria; recibir CPU, RAM, disco, red, container state; spool limitado y heartbeat; salida TLS, sin shell remoto.",
+        "acceptance": "Rechazo de certificado inválido, spool lleno, desconexión, backpressure y reinicio.",
+        "deliverables": "collector metrics"
+      },
+      {
+        "id": "F05.03",
+        "title": "Estado de servicios",
+        "implementation": "Calcular healthy/degraded/down/unknown/maintenance con umbrales y N fallos/N éxitos; mostrar edad del último dato.",
+        "acceptance": "Flapping, ausencia de datos, mantenimiento y recuperación; nunca convertir unknown en healthy.",
+        "deliverables": "health evaluator"
+      },
+      {
+        "id": "F05.04",
+        "title": "Schedule y rendimiento",
+        "implementation": "Distribuir checks con jitter, límites por tenant/host, leasing y deadlines; evitar duplicados y sobrecarga.",
+        "acceptance": "Carga de 1000 servicios simulados; medir retraso, duplicados y consumo de recursos.",
+        "deliverables": "scheduler; load tests"
+      },
+      {
+        "id": "F05.05",
+        "title": "Vista infraestructura",
+        "implementation": "Mostrar históricos, recursos, dependencias y detalle de cada check; filtros y enlaces contextualizados sin secretos.",
+        "acceptance": "UI mobile y teclado; tiempos UTC almacenados y zona local mostrada; datos stale visibles.",
+        "deliverables": "infra UI"
+      },
+      {
+        "id": "F05.06",
+        "title": "Cierre",
+        "implementation": "Ejecutar caída y recuperación controladas en staging y confirmar métricas/gates.",
+        "acceptance": "Detectar caída simulada en ventana definida, registrar recuperación y no interferir con servicios.",
+        "deliverables": "CLOSE_F05.md"
+      }
+    ]
+  },
+  {
+    "id": "F06",
+    "title": "Observabilidad: métricas, logs y trazas",
+    "dependencies": "F05",
+    "goal": "Telemetría correlacionada, acotada y aislada.",
+    "blocks": [
+      {
+        "id": "F06.01",
+        "title": "OpenTelemetry",
+        "implementation": "Instrumentar API, worker y collector con trace_id, service/environment y propagación W3C; aplicar sampling y filtros.",
+        "acceptance": "Request distribuido rastreable; errores correlacionados y secretos ausentes.",
+        "deliverables": "otel config"
+      },
+      {
+        "id": "F06.02",
+        "title": "Métricas",
+        "implementation": "Configurar Prometheus para métricas internas y collector; agregación por tenant mediante gateway autorizado; limitar cardinalidad.",
+        "acceptance": "Series con etiquetas no permitidas rechazadas; alertas por ingestión y cardinalidad.",
+        "deliverables": "metrics gateway"
+      },
+      {
+        "id": "F06.03",
+        "title": "Logs",
+        "implementation": "Ingestar logs estructurados a Loki con quotas, redacción, retención y acceso por tenant; no aceptar etiquetas arbitrarias de tenant.",
+        "acceptance": "Inyección, token inadvertido, payload gigante y consulta cruzada bloqueados.",
+        "deliverables": "log pipeline"
+      },
+      {
+        "id": "F06.04",
+        "title": "Trazas",
+        "implementation": "Tempo con sampling, retención, correlación a logs y truncado de atributos sensibles; gateway que impone ámbito.",
+        "acceptance": "Trace de varios servicios; spans tardíos y consultas de otro tenant denegados.",
+        "deliverables": "trace pipeline"
+      },
+      {
+        "id": "F06.05",
+        "title": "SLO y vistas",
+        "implementation": "Calcular SLIs por servicio, ventanas y error budget con cobertura; panel latencia p50/p95/p99, errores y tráfico.",
+        "acceptance": "Datos faltantes no reportan 100%; histogramas y ventanas reproducibles.",
+        "deliverables": "SLO evaluator; UI"
+      },
+      {
+        "id": "F06.06",
+        "title": "Cierre",
+        "implementation": "Probar saturación, caída de backend de telemetría y purga; operación principal permanece disponible.",
+        "acceptance": "Pruebas de aislamiento, pérdida controlada y consumo dentro del presupuesto acordado.",
+        "deliverables": "CLOSE_F06.md"
+      }
+    ]
+  },
+  {
+    "id": "F07",
+    "title": "DevOps, GitHub y despliegues",
+    "dependencies": "F04,F06",
+    "goal": "Trazabilidad de código a producción sin poder de escritura por defecto.",
+    "blocks": [
+      {
+        "id": "F07.01",
+        "title": "GitHub App",
+        "implementation": "Instalación de solo lectura por repositorio, token temporal y validación de firma; obtener ramas, PRs, commits y checks.",
+        "acceptance": "Repo no autorizado, token expirado, entrega duplicada y revocación.",
+        "deliverables": "github adapter"
+      },
+      {
+        "id": "F07.02",
+        "title": "CI/CD",
+        "implementation": "Ingestar workflow runs, jobs, estados, SHA y links; reconciliación periódica; distinguir queued/running/failed/cancelled.",
+        "acceptance": "Eventos fuera de orden y rerun; asociación exacta a SHA.",
+        "deliverables": "ci dashboard"
+      },
+      {
+        "id": "F07.03",
+        "title": "Vercel y otros proveedores",
+        "implementation": "Adaptadores para deployment, environment, commit y estado; permisos mínimos; modo read-only y reconciliación.",
+        "acceptance": "Webhook inválido, deploy fallido, rollback informado y límite de API.",
+        "deliverables": "deployment adapters"
+      },
+      {
+        "id": "F07.04",
+        "title": "Release timeline",
+        "implementation": "Correlacionar release, check, incidente y cambios; registrar autor y artefactos, no inferir causalidad sin evidencia.",
+        "acceptance": "Deploy concurrente, SHA desconocido y rollback muestran incertidumbre.",
+        "deliverables": "release timeline"
+      },
+      {
+        "id": "F07.05",
+        "title": "Políticas operativas",
+        "implementation": "Definir gates informativos, branch protection y flujos futuros de aprobar despliegue; bloquear acciones mutantes por defecto.",
+        "acceptance": "Usuario viewer intenta deploy/re-run y se deniega; audit de intentos.",
+        "deliverables": "release policy"
+      },
+      {
+        "id": "F07.06",
+        "title": "Cierre",
+        "implementation": "Validar repos y deploy reales autorizados; confirmar no modificación de repositorio ni secreto expuesto.",
+        "acceptance": "Evidencia de sync, error y revocación por proveedor.",
+        "deliverables": "CLOSE_F07.md"
+      }
+    ]
+  },
+  {
+    "id": "F08",
+    "title": "Alertas, incidentes y guardias",
+    "dependencies": "F05,F06,F07",
+    "goal": "Convertir señales en respuesta operativa auditable.",
+    "blocks": [
+      {
+        "id": "F08.01",
+        "title": "Reglas de alertas",
+        "implementation": "Umbrales, ventanas, ausencia de datos, dedup por fingerprint y estado firing/ack/resolved; versiones y dry-run.",
+        "acceptance": "Falsos positivos por flapping, duplicados y regla inválida.",
+        "deliverables": "alert rules"
+      },
+      {
+        "id": "F08.02",
+        "title": "Enrutamiento",
+        "implementation": "Canales email/webhook internos, guardias por zona horaria, quiet hours, retries, DLQ y escalación por tiempo.",
+        "acceptance": "Simular destinatario no disponible, 429 y aviso duplicado; no fuga tenant.",
+        "deliverables": "notification worker"
+      },
+      {
+        "id": "F08.03",
+        "title": "Incidentes",
+        "implementation": "Crear casos P0-P4 con owner, timeline, severidad, evidencia, acciones y estado; vincular alertas sin revelar PII.",
+        "acceptance": "Transiciones inválidas, concurrencia, reapertura y auditoría.",
+        "deliverables": "incident module"
+      },
+      {
+        "id": "F08.04",
+        "title": "Respuesta",
+        "implementation": "Runbooks versionados, tareas, checklist, comunicaciones y postmortem; aprobación humana de acciones mutantes.",
+        "acceptance": "Drill de caída, escalación y cambio de turno; no ejecución automática de comandos.",
+        "deliverables": "runbook UI"
+      },
+      {
+        "id": "F08.05",
+        "title": "Mantenimiento y métricas",
+        "implementation": "Ventanas con alcance y expiración, inhibición justificada; MTTA, MTTR y tiempos de resolución del incidente.",
+        "acceptance": "Inicio/fin, zona horaria, alertas persistentes y exclusión controlada.",
+        "deliverables": "maintenance module"
+      },
+      {
+        "id": "F08.06",
+        "title": "Cierre",
+        "implementation": "Realizar simulacro P0 de extremo a extremo desde check hasta postmortem.",
+        "acceptance": "Evidencia de notificación, ACK, resolución, tiempos y acciones correctivas.",
+        "deliverables": "CLOSE_F08.md"
+      }
+    ]
+  },
+  {
+    "id": "F09",
+    "title": "Service Desk, tickets y conocimiento",
+    "dependencies": "F08",
+    "goal": "Soporte multiproducto con trazabilidad.",
+    "blocks": [
+      {
+        "id": "F09.01",
+        "title": "Tickets",
+        "implementation": "Estados new/open/pending/resolved/closed, prioridad, tipo, solicitante y proyecto; historial y comentarios públicos/privados.",
+        "acceptance": "Transiciones, visibilidad del cliente, duplicados y asignación concurrente.",
+        "deliverables": "ticket module"
+      },
+      {
+        "id": "F09.02",
+        "title": "Colas y asignación",
+        "implementation": "Colas por producto, skill, disponibilidad, round robin configurable y escalación a L2/L3; reasignar con motivo.",
+        "acceptance": "Agente ausente, cola llena, reasignación y segregación por producto.",
+        "deliverables": "queue engine"
+      },
+      {
+        "id": "F09.03",
+        "title": "Canales",
+        "implementation": "Ingreso web y correo autorizado con verificación, threading, límite de adjuntos, cuarentena antivirus y dedup.",
+        "acceptance": "Correo falsificado, adjunto malicioso y mensaje duplicado.",
+        "deliverables": "channel adapters"
+      },
+      {
+        "id": "F09.04",
+        "title": "Conocimiento",
+        "implementation": "Artículos versionados con estados borrador/publicado, permisos por producto y búsqueda; vincular soluciones a tickets.",
+        "acceptance": "Acceso a artículo privado y publicación/reversión; búsqueda sin cruces.",
+        "deliverables": "knowledge module"
+      },
+      {
+        "id": "F09.05",
+        "title": "Portal y satisfacción",
+        "implementation": "Portal cliente con sus tickets, notificaciones, respuesta y encuesta opcional; ocultar notas internas.",
+        "acceptance": "Cliente no puede ver otro ticket/tenant; exportación y feedback.",
+        "deliverables": "customer portal"
+      },
+      {
+        "id": "F09.06",
+        "title": "Cierre",
+        "implementation": "Simular solicitud por canal, asignación, resolución y seguimiento; comprobar historial y tiempos.",
+        "acceptance": "E2E cliente/agente/supervisor, adjuntos y escalación.",
+        "deliverables": "CLOSE_F09.md"
+      }
+    ]
+  },
+  {
+    "id": "F10",
+    "title": "Call center y telefonía",
+    "dependencies": "F09,F03",
+    "goal": "Atención telefónica interoperable y segura.",
+    "blocks": [
+      {
+        "id": "F10.01",
+        "title": "Adaptador CTI",
+        "implementation": "Separar proveedor PBX/SIP (Asterisk o proveedor aprobado), eventos de llamada y control autorizado mediante API; credenciales servidor.",
+        "acceptance": "Simulador y sandbox SIP, eventos repetidos, firma inválida y caída PBX.",
+        "deliverables": "telephony adapter"
+      },
+      {
+        "id": "F10.02",
+        "title": "Colas y agentes",
+        "implementation": "Estados offline/available/busy/wrap-up; colas por producto, horarios, overflow y callback opt-in; marcar abandono.",
+        "acceptance": "Llamadas simultáneas, transferencia, espera, agente desconectado y abandono.",
+        "deliverables": "call routing integration"
+      },
+      {
+        "id": "F10.03",
+        "title": "Desktop agente",
+        "implementation": "Screen pop con identidad verificada, ticket, notas, hold/transfer/hangup según capability; identificación telefónica no da acceso por sí sola.",
+        "acceptance": "Permisos por llamada, verificación de cliente y fallo de comando.",
+        "deliverables": "agent desktop"
+      },
+      {
+        "id": "F10.04",
+        "title": "Grabación",
+        "implementation": "Deshabilitada inicialmente; aviso/consentimiento cuando proceda, cifrado, controles de acceso, retención y auditoría de escucha.",
+        "acceptance": "Consentimiento ausente impide grabar; enlace expira, permiso denegado y borrado.",
+        "deliverables": "recording policies"
+      },
+      {
+        "id": "F10.05",
+        "title": "Panel supervisor",
+        "implementation": "Colas, tiempo de espera, atención, abandono, ocupación y calidad; evitar vigilancia excesiva y acceso indiscriminado.",
+        "acceptance": "Cálculo con llamadas incompletas y transferidas; visibilidad autorizada.",
+        "deliverables": "call wallboard"
+      },
+      {
+        "id": "F10.06",
+        "title": "Cierre",
+        "implementation": "Prueba PSTN/SIP autorizada con números de prueba, transferencia, fallback y bloqueo de fraude; no habilitar llamadas reales antes de aprobación.",
+        "acceptance": "Proveedor, conectividad, costes, avisos y privacidad verificados.",
+        "deliverables": "CLOSE_F10.md"
+      }
+    ]
+  },
+  {
+    "id": "F11",
+    "title": "Clientes, contratos y SLA",
+    "dependencies": "F09,F10",
+    "goal": "Relacionar operación y compromisos comerciales.",
+    "blocks": [
+      {
+        "id": "F11.01",
+        "title": "CRM operativo",
+        "implementation": "Organizaciones cliente, contactos, productos, entitlements y responsables; importar con validación y dedup.",
+        "acceptance": "Contactos duplicados, revocación y clientes separados.",
+        "deliverables": "customer registry"
+      },
+      {
+        "id": "F11.02",
+        "title": "Contratos y planes",
+        "implementation": "Versionar cobertura por producto, horarios, prioridad, vigencias y reglas de SLA; evitar modificar historial.",
+        "acceptance": "Contrato expira, solapamiento y cambio a mitad del caso.",
+        "deliverables": "contract module"
+      },
+      {
+        "id": "F11.03",
+        "title": "Relojes SLA",
+        "implementation": "Calcular first-response y resolution con calendario hábil, pausas explícitas, festivos configurables y timezone.",
+        "acceptance": "Horario de verano, fin de semana, pausa, vencimiento y actualización de contrato.",
+        "deliverables": "SLA engine"
+      },
+      {
+        "id": "F11.04",
+        "title": "Avisos y escalación",
+        "implementation": "Avisar antes de incumplimiento y escalar responsable; distinguir SLA contractual y SLO técnico.",
+        "acceptance": "Aviso deduplicado, incumplimiento y reintento.",
+        "deliverables": "SLA jobs"
+      },
+      {
+        "id": "F11.05",
+        "title": "Reportes",
+        "implementation": "Reporte por cliente y período con numerador/denominador, cobertura, exclusiones y exportación segregada.",
+        "acceptance": "Reconciliar casos con export; no exponer datos de otro cliente.",
+        "deliverables": "SLA reports"
+      },
+      {
+        "id": "F11.06",
+        "title": "Cierre",
+        "implementation": "Validar contratos de prueba y matriz de visibilidad; aprobación comercial de fórmulas.",
+        "acceptance": "E2E renovación y ticket incumplido; reportes reproducibles.",
+        "deliverables": "CLOSE_F11.md"
+      }
+    ]
+  },
+  {
+    "id": "F12",
+    "title": "SOC y gestión de vulnerabilidades",
+    "dependencies": "F03,F07,F08",
+    "goal": "Centralizar señales de seguridad, sin escaneo ofensivo no autorizado.",
+    "blocks": [
+      {
+        "id": "F12.01",
+        "title": "Inventario y findings",
+        "implementation": "Ingestar alertas de dependencias, SAST, secretos y escáneres autorizados; normalizar CVE, severidad, evidencia, recurso y estado.",
+        "acceptance": "Dedup, actualización contradictoria, falso positivo y acceso cross-tenant.",
+        "deliverables": "security findings"
+      },
+      {
+        "id": "F12.02",
+        "title": "Priorización",
+        "implementation": "Clasificar severidad técnica, exposición, criticidad, explotación conocida cuando haya fuente y fecha; asignar owner y vencimiento.",
+        "acceptance": "Datos ausentes no se inventan; aceptación de riesgo con expiración.",
+        "deliverables": "risk engine"
+      },
+      {
+        "id": "F12.03",
+        "title": "Eventos de identidad",
+        "implementation": "Correlacionar login fallido, revocación, cambios de roles y credenciales; reglas limitadas y redacción.",
+        "acceptance": "Eventos repetidos, timezone, detección de anomalía simulada y falsos positivos.",
+        "deliverables": "identity events"
+      },
+      {
+        "id": "F12.04",
+        "title": "Respuesta de seguridad",
+        "implementation": "Incidentes SOC, cadena de custodia, acceso a evidencia, escalación y playbook; aislamiento/revocación solo con autorización específica.",
+        "acceptance": "Prueba de evidencia alterada y denegación de acciones no aprobadas.",
+        "deliverables": "security runbooks"
+      },
+      {
+        "id": "F12.05",
+        "title": "Cumplimiento y remediación",
+        "implementation": "Seguimiento de parches, excepción temporal, SBOM, export de auditoría por alcance; no afirmar certificación sin evaluación.",
+        "acceptance": "Reabrir hallazgo si reaparece; excepción vencida genera alerta.",
+        "deliverables": "security dashboard"
+      },
+      {
+        "id": "F12.06",
+        "title": "Cierre",
+        "implementation": "Ejercicio de credencial comprometida simulada y vulnerabilidad de dependencia; verificar auditoría y escalación.",
+        "acceptance": "Sin críticos/altos sin tratamiento aprobado; pentest autorizado de staging.",
+        "deliverables": "CLOSE_F12.md"
+      }
+    ]
+  },
+  {
+    "id": "F13",
+    "title": "Finanzas operativas y costos",
+    "dependencies": "F04,F07,F11",
+    "goal": "Visibilidad de costos, sin sustituir contabilidad fiscal.",
+    "blocks": [
+      {
+        "id": "F13.01",
+        "title": "Ledger de costos",
+        "implementation": "Importar facturas/consumo por proveedor, moneda, período, importe en minor units y fuente; idempotencia y reversos.",
+        "acceptance": "Redondeo, moneda incompatible, repetición y correcciones.",
+        "deliverables": "cost ledger"
+      },
+      {
+        "id": "F13.02",
+        "title": "Asignación",
+        "implementation": "Mapear costos directos a proyecto y compartir por reglas versionadas (uso, fijo o manual); separar gastos no asignados.",
+        "acceptance": "Suma de asignaciones coincide con total, residuo determinista y reglas históricas.",
+        "deliverables": "allocation engine"
+      },
+      {
+        "id": "F13.03",
+        "title": "Presupuestos",
+        "implementation": "Presupuesto por proyecto y moneda, umbrales y proyección explícitamente estimada; controlar cambios con auditoría.",
+        "acceptance": "Alertas deduplicadas, presupuesto cero y ausencia de datos.",
+        "deliverables": "budget module"
+      },
+      {
+        "id": "F13.04",
+        "title": "Ingresos operativos",
+        "implementation": "Registrar ingresos importados y estado de cobro sin almacenar tarjetas; distinguir ingresos, flujo y margen de contribución.",
+        "acceptance": "Reversos, pagos parciales, moneda y export conciliable.",
+        "deliverables": "revenue import"
+      },
+      {
+        "id": "F13.05",
+        "title": "Panel ejecutivo",
+        "implementation": "Costo por servicio/proyecto y tendencias; mostrar fuente, cobertura, moneda y reglas; FX solo con tasa/fecha registradas.",
+        "acceptance": "Conciliar total por período y distinguir estimados de realizados.",
+        "deliverables": "finance dashboard"
+      },
+      {
+        "id": "F13.06",
+        "title": "Cierre",
+        "implementation": "Conciliar dataset de prueba con facturas y revisar permisos financieros; validar cifras con responsable.",
+        "acceptance": "Pruebas exactas de dinero, import y export; no afirmaciones fiscales.",
+        "deliverables": "CLOSE_F13.md"
+      }
+    ]
+  },
+  {
+    "id": "F14",
+    "title": "Asistente IA operativo",
+    "dependencies": "F06,F08,F09,F12",
+    "goal": "Asistencia contextual con control humano.",
+    "blocks": [
+      {
+        "id": "F14.01",
+        "title": "Gateway y políticas",
+        "implementation": "Abstraer proveedor de modelo, límites de tokens/coste, allowlist de datos, redacción y no entrenar con datos sin acuerdo; desactivar por tenant.",
+        "acceptance": "Timeout, presupuesto agotado, proveedor caído y PII filtrada.",
+        "deliverables": "ai gateway"
+      },
+      {
+        "id": "F14.02",
+        "title": "RAG y permisos",
+        "implementation": "Indexar runbooks y conocimiento con tenant/proyecto y ACL; retrieval autorizado antes del prompt; citas a evidencias con fecha.",
+        "acceptance": "Prompt injection documental, cross-tenant, fuente borrada y respuestas sin evidencia.",
+        "deliverables": "retrieval module"
+      },
+      {
+        "id": "F14.03",
+        "title": "Diagnóstico",
+        "implementation": "Resumir alertas, hipótesis separadas de hechos, sugerir pasos verificables y borradores de incidentes/tickets; no ejecutar acciones.",
+        "acceptance": "Casos sin datos, datos contradichos y evaluación contra fixtures.",
+        "deliverables": "assistant tools read-only"
+      },
+      {
+        "id": "F14.04",
+        "title": "Propuestas y aprobación",
+        "implementation": "Flujo de propuesta, preview, revisión humana y autorización separada; proteger contra tool injection; no shell arbitrario.",
+        "acceptance": "Intento de exfiltración, aprobación expirada y scope no autorizado.",
+        "deliverables": "approval workflow"
+      },
+      {
+        "id": "F14.05",
+        "title": "Evaluación",
+        "implementation": "Dataset anonimizados, rúbrica precisión/citas/abstención/seguridad/latencia, evaluación regresión y feedback.",
+        "acceptance": "Resultados bajo umbral bloquean release; prueba de redacción y auditoría.",
+        "deliverables": "eval suite"
+      },
+      {
+        "id": "F14.06",
+        "title": "Cierre",
+        "implementation": "Validar asistente en piloto limitado con kill switch; documentar riesgos y costo real.",
+        "acceptance": "Cero fugas en pruebas adversariales; humano confirma acciones de riesgo.",
+        "deliverables": "CLOSE_F14.md"
+      }
+    ]
+  },
+  {
+    "id": "F15",
+    "title": "Command Center y modo multipantalla",
+    "dependencies": "F05,F06,F08,F09,F10,F11,F12,F13",
+    "goal": "Vista unificada de operaciones por rol.",
+    "blocks": [
+      {
+        "id": "F15.01",
+        "title": "API de agregación",
+        "implementation": "Read models tenant-scoped para KPIs, filtros por proyecto, ambiente y rango; snapshots con fecha y cobertura.",
+        "acceptance": "Resultados comparados con fuentes; datos incompletos y timeout parcial.",
+        "deliverables": "command center API"
+      },
+      {
+        "id": "F15.02",
+        "title": "Realtime",
+        "implementation": "SSE/WebSocket autorizado, ventanas, secuencias y recuperación por cursor; no enviar PII a wallboards.",
+        "acceptance": "Reconexión, orden, revocación y suscripciones cruzadas denegadas.",
+        "deliverables": "realtime gateway"
+      },
+      {
+        "id": "F15.03",
+        "title": "Consola NOC/SOC",
+        "implementation": "Mapa de estado, alertas, errores, despliegues, SLO y hallazgos; drilldown y accesibilidad.",
+        "acceptance": "Alertas stale visibles, navegación teclado, escalado móvil y filtros persistentes por sesión.",
+        "deliverables": "operations pages"
+      },
+      {
+        "id": "F15.04",
+        "title": "Consola atención y dirección",
+        "implementation": "Wallboard de colas, SLA, incidentes y métricas financieras según rol; ocultar identificadores en pantallas compartidas.",
+        "acceptance": "Viewer wallboard no ve PII ni costo restringido; datos mock etiquetados.",
+        "deliverables": "supervisor views"
+      },
+      {
+        "id": "F15.05",
+        "title": "Multipantalla",
+        "implementation": "Perfiles de pantalla solo lectura con sesión rotatoria, layouts, auto-refresh, recuperación y modo degradado; sin controles destructivos.",
+        "acceptance": "Recuperación tras desconexión, revocación y sesiones prolongadas.",
+        "deliverables": "wallboard mode"
+      },
+      {
+        "id": "F15.06",
+        "title": "Cierre",
+        "implementation": "Prueba operativa en escritorio, móvil y pantallas 1080p/4K; revisión de cobertura y accesibilidad.",
+        "acceptance": "Carga prolongada, memoria estable y degradación visible.",
+        "deliverables": "CLOSE_F15.md"
+      }
+    ]
+  },
+  {
+    "id": "F16",
+    "title": "Pruebas integrales, resiliencia y rendimiento",
+    "dependencies": "F14,F15",
+    "goal": "Acreditar capacidad, aislamiento y recuperación.",
+    "blocks": [
+      {
+        "id": "F16.01",
+        "title": "E2E multidominio",
+        "implementation": "Probar alta proyecto→check→alerta→incidente→ticket→SLA→reporte; telefonía y deployments con sandbox.",
+        "acceptance": "Flujo completo con roles y dos tenants; evidencias por escenario.",
+        "deliverables": "tests/e2e"
+      },
+      {
+        "id": "F16.02",
+        "title": "Carga y límites",
+        "implementation": "Medir throughput, p95, backlog y costos con perfil piloto y estrés; quotas por tenant y protección de noisy neighbor.",
+        "acceptance": "Resultados reproducibles; sin superar presupuesto aceptado ni perder aislamiento.",
+        "deliverables": "load suite"
+      },
+      {
+        "id": "F16.03",
+        "title": "Chaos y resiliencia",
+        "implementation": "Presionar pérdida Redis, DB, telemetría, provider rate limit, caída worker y red; probar circuit breakers y DLQ.",
+        "acceptance": "Recuperación sin pérdida silenciosa y alertas de degradación; no pruebas destructivas en prod.",
+        "deliverables": "chaos runbook"
+      },
+      {
+        "id": "F16.04",
+        "title": "Seguridad integral",
+        "implementation": "DAST, abuso de autorización, RLS, SSRF, replay, secret scan, supply chain y pentest autorizado; remediación.",
+        "acceptance": "Repetir pruebas tras fix; críticos y altos no resueltos bloquean lanzamiento.",
+        "deliverables": "security evidence"
+      },
+      {
+        "id": "F16.05",
+        "title": "DR y accesibilidad",
+        "implementation": "Restaurar backups en entorno aislado, medir RPO/RTO, ejecutar pruebas de accesibilidad WCAG objetivo y navegadores.",
+        "acceptance": "Restore real con datos sintéticos, teclado y contraste; validar failover documentado.",
+        "deliverables": "DR evidence"
+      },
+      {
+        "id": "F16.06",
+        "title": "Cierre",
+        "implementation": "Consolidar matriz requisitos-pruebas, resultados, riesgos, capacidad y aprobación de readiness.",
+        "acceptance": "Todos gates verificables por SHA; ninguna prueba requerida omitida.",
+        "deliverables": "CLOSE_F16.md"
+      }
+    ]
+  },
+  {
+    "id": "F17",
+    "title": "Despliegue, documentación y cierre formal",
+    "dependencies": "F16",
+    "goal": "Lanzamiento controlado y transferencia operativa.",
+    "blocks": [
+      {
+        "id": "F17.01",
+        "title": "Entornos e IaC",
+        "implementation": "Provisionar dev/staging/prod separados, redes privadas, certificados, secretos, DB y observabilidad; infra reproducible.",
+        "acceptance": "Plan IaC revisado, smoke staging, separación de cuentas y credenciales.",
+        "deliverables": "infra/"
+      },
+      {
+        "id": "F17.02",
+        "title": "Entrega segura",
+        "implementation": "Build reproducible, SBOM, artefactos versionados, despliegue gradual, migración expand-contract y rollback probado.",
+        "acceptance": "Deploy y rollback staging; verificar SHA, readiness y datos preservados.",
+        "deliverables": "release pipeline"
+      },
+      {
+        "id": "F17.03",
+        "title": "Operación 24/7",
+        "implementation": "Runbooks, guardias, escalaciones, contactos, backup/restore, alertas del propio OPSENTIS, mantenimiento y status page sanitizada.",
+        "acceptance": "Simulacro de caída de OPSENTIS; canal externo de alerta funciona.",
+        "deliverables": "operations handbook"
+      },
+      {
+        "id": "F17.04",
+        "title": "Piloto Volantius",
+        "implementation": "Onboarding progresivo de proyectos autorizados, validación de scopes, cobertura, costes y formación; aceptación por dueño de cada proyecto.",
+        "acceptance": "Pilot checklists, incident drill y feedback; rollback de integración sin afectar producto.",
+        "deliverables": "pilot evidence"
+      },
+      {
+        "id": "F17.05",
+        "title": "Go-live",
+        "implementation": "Revisión de privacidad/telefonía/contratos, capacidad, SLO, seguridad, DR, budget y lista go/no-go; publicar solo tras aprobación explícita.",
+        "acceptance": "Firmas de responsables, métricas iniciales y plan de contingencia probado.",
+        "deliverables": "GO_LIVE.md"
+      },
+      {
+        "id": "F17.06",
+        "title": "Cierre y transferencia",
+        "implementation": "Acta final con commits, checks, artefactos, evidencia, riesgos, backlog y responsable operativo; versionar documentación.",
+        "acceptance": "Auditoría final de trazabilidad y restauración; ningún cierre ficticio.",
+        "deliverables": "CLOSE_F17.md"
+      }
+    ]
+  }
+]

@@ -1,0 +1,30 @@
+{
+  "name": "opsentis",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:integration": "vitest run tests/integration.test.ts",
+    "dev": "pnpm -r --parallel --filter './apps/*' dev"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1",
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.46.4",
+    "prettier": "3.6.2",
+    "vitest": "4.1.12",
+    "@playwright/test": "1.55.1"
+  },
+  "type": "module"
+}

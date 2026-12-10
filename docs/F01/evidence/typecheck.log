@@ -1,0 +1,22 @@
+$ pnpm -r typecheck
+Scope: 10 of 11 workspace projects
+packages/config typecheck$ tsc -p tsconfig.json --noEmit
+packages/contracts typecheck$ tsc -p tsconfig.json --noEmit
+packages/db typecheck$ tsc -p tsconfig.json --noEmit
+packages/ui typecheck$ tsc -p tsconfig.json --noEmit
+packages/db typecheck: Done
+packages/ui typecheck: Done
+packages/contracts typecheck: Done
+apps/web typecheck$ tsc --noEmit
+packages/domain typecheck$ tsc -p tsconfig.json --noEmit
+packages/integrations typecheck$ tsc -p tsconfig.json --noEmit
+packages/config typecheck: Done
+apps/api typecheck$ tsc -p tsconfig.json --noEmit
+packages/integrations typecheck: Done
+apps/collector typecheck$ tsc -p tsconfig.json --noEmit
+packages/domain typecheck: Done
+apps/worker typecheck$ tsc -p tsconfig.json --noEmit
+apps/collector typecheck: Done
+apps/web typecheck: Done
+apps/api typecheck: Done
+apps/worker typecheck: Done

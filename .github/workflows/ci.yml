@@ -1,0 +1,49 @@
+name: F01 CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm install -g pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - run: pnpm audit --audit-level high
+      - name: Secret checks
+        run: |
+          if git grep -I -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}' -- ':!*.yml'; then exit 1; fi
+      - name: Docker smoke
+        env:
+          POSTGRES_PASSWORD: sandbox_ci_only_123
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait
+          curl --fail http://127.0.0.1:3001/health/ready
+          curl --fail http://127.0.0.1:3000/overview
+          docker compose exec -T db psql -U opsentis -d opsentis -c "CREATE TABLE IF NOT EXISTS sandbox_persistence (id integer PRIMARY KEY); INSERT INTO sandbox_persistence VALUES (1) ON CONFLICT DO NOTHING;"
+          docker compose restart db
+          docker compose up -d --wait
+          curl --fail http://127.0.0.1:3001/health/ready
+          docker compose exec -T db psql -U opsentis -d opsentis -Atc "SELECT count(*) FROM sandbox_persistence WHERE id=1" | grep -x 1
+          docker compose logs worker | grep "heartbeat"
+      - if: always()
+        env:
+          POSTGRES_PASSWORD: sandbox_ci_only_123
+        run: docker compose down -v

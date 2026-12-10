@@ -1,0 +1,17 @@
+{
+  "name": "@opsentis/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "node --watch dist/main.js"
+  },
+  "dependencies": {
+    "@opsentis/config": "workspace:*",
+    "bullmq": "^5.60.0",
+    "ioredis": "5.8.2"
+  }
+}

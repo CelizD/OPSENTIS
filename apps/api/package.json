@@ -1,0 +1,23 @@
+{
+  "name": "@opsentis/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "node --watch dist/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "@opsentis/config": "workspace:*",
+    "@opsentis/contracts": "workspace:*",
+    "@opsentis/db": "workspace:*",
+    "ioredis": "5.8.2"
+  }
+}

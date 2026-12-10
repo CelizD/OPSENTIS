@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+pnpm-lock.yaml
+SHA256SUMS
+F00/
+00-specifications/
+phases/
+DEVELOPMENT_ROADMAP.md
+phase_registry.json
+TRACEABILITY.csv
+docs/F01/
+**/next-env.d.ts
+**/test-results
+**/playwright-report

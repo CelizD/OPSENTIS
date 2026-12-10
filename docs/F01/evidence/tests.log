@@ -1,0 +1,10 @@
+$ vitest run
+
+ RUN  v4.1.12 /workspace/scratch/bee703f8c708/opsentis-f01
+
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  18:06:42
+   Duration  1.36s (transform 85ms, setup 0ms, import 137ms, tests 966ms, environment 0ms)
+

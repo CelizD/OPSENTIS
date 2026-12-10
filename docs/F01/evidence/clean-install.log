@@ -1,0 +1,22 @@
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 34s ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +322
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /workspace/.pnpm-store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 322, reused 322, downloaded 0, added 222
+Progress: resolved 322, reused 322, downloaded 0, added 322, done
+
+devDependencies:
++ @playwright/test 1.55.1
++ @types/node 24.10.1
++ eslint 9.39.1
++ prettier 3.6.2
++ typescript 5.9.3
++ typescript-eslint 8.46.4
++ vitest 4.1.12
+
+Done in 2.9s using pnpm v11.25.0

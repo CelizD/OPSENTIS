@@ -1,0 +1,38 @@
+$ pnpm -r build
+Scope: 10 of 11 workspace projects
+packages/config build$ tsc -p tsconfig.json
+packages/contracts build$ tsc -p tsconfig.json
+packages/db build$ tsc -p tsconfig.json
+packages/ui build$ tsc -p tsconfig.json
+packages/db build: Done
+packages/ui build: Done
+packages/config build: Done
+apps/collector build$ tsc -p tsconfig.json
+apps/worker build$ tsc -p tsconfig.json
+packages/contracts build: Done
+apps/api build$ tsc -p tsconfig.json
+apps/web build$ next build
+apps/web build: ▲ Next.js 16.5.1 (Turbopack)
+apps/web build: ✓ Running next.config took 56ms
+apps/web build:   Creating an optimized production build ...
+apps/web build: ✓ Compiled successfully in 185ms
+apps/web build:   Running TypeScript ...
+apps/collector build: Done
+packages/domain build$ tsc -p tsconfig.json
+apps/worker build: Done
+packages/integrations build$ tsc -p tsconfig.json
+apps/api build: Done
+packages/domain build: Done
+apps/web build:   Finished TypeScript in 2.0s ...
+apps/web build:   Collecting page data using 5 workers ...
+packages/integrations build: Done
+apps/web build:   Generating static pages using 5 workers (0/3) ...
+apps/web build: ✓ Generating static pages using 5 workers (3/3) in 195ms
+apps/web build:   Finalizing page optimization ...
+apps/web build: Route (app)
+apps/web build: ┌ ○ /
+apps/web build: ├ ○ /_not-found
+apps/web build: └ ƒ /[section]
+apps/web build: ○  (Static)   prerendered as static content
+apps/web build: ƒ  (Dynamic)  server-rendered on demand
+apps/web build: Done
