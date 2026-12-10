@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,9 @@ jobs:
           curl --fail http://127.0.0.1:3001/health/ready
           docker compose exec -T db psql -U opsentis -d opsentis -Atc "SELECT count(*) FROM sandbox_persistence WHERE id=1" | grep -x 1
           docker compose logs worker | grep "heartbeat"
+          docker compose stop worker
+          docker compose logs worker | grep '"event":"stopped"'
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq worker)")" = 0
       - if: always()
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123
