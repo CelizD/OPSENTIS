@@ -39,10 +39,21 @@ services:
       db: { condition: service_healthy }
   redis:
     image: redis:7
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes: [redisdata:/data]
+    command: ["sh", "/security/redis-acl.sh"]
+    environment:
+      REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?set API Redis password}
+      REDIS_WORKER_PASSWORD: ${REDIS_WORKER_PASSWORD:?set worker Redis password}
+    volumes:
+      [
+        "redisdata:/data",
+        "./scripts/security/redis-acl.sh:/security/redis-acl.sh:ro",
+      ]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=$$REDIS_API_PASSWORD redis-cli --user api ping | grep -x PONG",
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -51,7 +62,7 @@ services:
     environment:
       OPSENTIS_MODE: sandbox
       DATABASE_URL: postgresql://opsentis_api:${API_DB_PASSWORD}@db:5432/opsentis
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://api:${REDIS_API_PASSWORD}@redis:6379
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
@@ -85,7 +96,7 @@ services:
       OPSENTIS_MODE: sandbox
       DATABASE_URL: postgresql://opsentis_worker:${WORKER_DB_PASSWORD}@db:5432/opsentis
       OUTBOX_TENANT_IDS: ${OUTBOX_TENANT_IDS:-}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://worker:${REDIS_WORKER_PASSWORD}@redis:6379
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

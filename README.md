@@ -43,7 +43,7 @@ pnpm audit
 ```
 
 Para levantar todos los servicios: copiar `.env.example` a `.env`, reemplazar
-POSTGRES_PASSWORD, API_DB_PASSWORD, WORKER_DB_PASSWORD y MIGRATION_DB_PASSWORD por contraseñas locales alfanuméricas distintas (roles mínimo 16 caracteres), ejecutar
+POSTGRES_PASSWORD, API_DB_PASSWORD, WORKER_DB_PASSWORD y MIGRATION_DB_PASSWORD por contraseñas locales alfanuméricas distintas (roles mínimo 16 caracteres), y REDIS_API_PASSWORD y REDIS_WORKER_PASSWORD por contraseñas alfanuméricas distintas de al menos 24 caracteres, ejecutar
 `docker compose up --build -d --wait`. Abrir http://localhost:3000 y
 http://localhost:3001/health/ready. Detener con `docker compose down` (conserva
 volúmenes). `docker compose down -v` elimina datos de sandbox intencionalmente.

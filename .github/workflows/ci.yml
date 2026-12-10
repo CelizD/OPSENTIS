@@ -33,6 +33,8 @@ jobs:
         run: sh tests/auth/keycloak-ci.sh
       - name: Docker smoke
         env:
+          REDIS_API_PASSWORD: sandboxApiRedisOnly123456789
+          REDIS_WORKER_PASSWORD: sandboxWorkerRedisOnly123456789
           POSTGRES_PASSWORD: sandbox_ci_only_123
           API_DB_PASSWORD: sandboxApiOnly12345
           WORKER_DB_PASSWORD: sandboxWorkerOnly12345
@@ -46,6 +48,8 @@ jobs:
           sh tests/db/operational-ci.sh
           sh tests/db/transactions-ci.sh
           sh tests/db/rbac-ci.sh
+          sh tests/auth/redis-acl-ci.sh
+          sh tests/auth/vault-ci.sh
           curl --fail http://127.0.0.1:3001/health/ready
           curl --fail http://127.0.0.1:3000/overview
           docker compose exec -T db psql -U opsentis -d opsentis -c "CREATE TABLE IF NOT EXISTS sandbox_persistence (id integer PRIMARY KEY); INSERT INTO sandbox_persistence VALUES (1) ON CONFLICT DO NOTHING;"
@@ -60,6 +64,8 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq worker)")" = 0
       - if: always()
         env:
+          REDIS_API_PASSWORD: sandboxApiRedisOnly123456789
+          REDIS_WORKER_PASSWORD: sandboxWorkerRedisOnly123456789
           POSTGRES_PASSWORD: sandbox_ci_only_123
           API_DB_PASSWORD: sandboxApiOnly12345
           WORKER_DB_PASSWORD: sandboxWorkerOnly12345
