@@ -147,6 +147,73 @@ try {
   );
   await page.goto(base + "/auth/login");
   await page.locator("#username").waitFor({ timeout: 15000 });
+  await page.locator("#username").fill("ci-user");
+  await page.locator("#password").fill(readFileSync(dir + "/password", "utf8"));
+  await page.locator("#kc-login").click();
+  await page.locator("#otp").waitFor({ timeout: 15000 });
+  assert.equal(
+    (await context.request.get(base + "/auth/session")).status(),
+    401,
+  );
+  // Avoid reusing the TOTP enrollment time step.
+  await delay((30 - (Math.floor(Date.now() / 1000) % 30)) * 1000 + 1000);
+  const validCode = totp(secret);
+  const invalidCode = String((Number(validCode) + 1) % 1000000).padStart(
+    6,
+    "0",
+  );
+  await page.locator("#otp").fill(invalidCode);
+  await page
+    .locator("#kc-otp-login-form")
+    .locator("input[type=submit],button[type=submit]")
+    .first()
+    .click();
+  await page.locator("#otp").waitFor({ timeout: 15000 });
+  assert.equal(
+    (await context.request.get(base + "/auth/session")).status(),
+    401,
+  );
+  await page.locator("#otp").fill(totp(secret));
+  await page
+    .locator("#kc-otp-login-form")
+    .locator("input[type=submit],button[type=submit]")
+    .first()
+    .click();
+  await page.waitForURL(base + "/auth/callback?**");
+  assert.equal(
+    (await context.request.get(base + "/auth/session")).status(),
+    200,
+  );
+  const expiring = (await context.cookies(base)).find(
+    (c) => c.name === "__Host-session",
+  );
+  assert.ok(
+    expiring &&
+      expiring.expires > Date.now() / 1000 &&
+      expiring.expires <= Date.now() / 1000 + 45,
+  );
+  await delay(Math.max(0, expiring.expires * 1000 - Date.now()) + 1000);
+  assert.equal(
+    (
+      await fetch(base + "/auth/session", {
+        headers: { Cookie: "__Host-session=" + expiring.value },
+      })
+    ).status,
+    401,
+  );
+  let limited = false;
+  for (let i = 0; i < 25; i++) {
+    const result = await context.request.get(base + "/auth/login", {
+      maxRedirects: 0,
+    });
+    if (result.status() === 429) {
+      limited = true;
+      break;
+    }
+    assert.equal(result.status(), 302);
+  }
+  assert.ok(limited, "Rate limit must reject excess logins");
+
   console.log(
     "Real Keycloak TLS login, OTP, replay, refresh rotation, logout passed",
   );

@@ -14,6 +14,7 @@ node --input-type=module <<'JS'
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 const realm = JSON.parse(fs.readFileSync("docs/F03/keycloak-client-template.json"));
+realm.accessTokenLifespan = 45;
 realm.clients[0].redirectUris = ["https://localhost:19302/auth/callback"];
 realm.clients[0].webOrigins = ["https://localhost:19302"];
 realm.users = [{username:"ci-user", enabled:true, email:"ci@example.invalid", firstName:"CI",lastName:"User",emailVerified:true, requiredActions:["CONFIGURE_TOTP"], credentials:[{type:"password",value:randomBytes(24).toString("hex"),temporary:false}]}];
