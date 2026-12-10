@@ -77,7 +77,8 @@ try {
   await page.locator("#kc-login").click();
   // Required-action enrolment: manual secret is shown in Keycloak's OTP form.
   const manual = page.locator("#mode-manual");
-  if (await manual.count()) await manual.click();
+  await manual.waitFor({ timeout: 15000 });
+  await manual.click();
   const secret = await page
     .locator("#kc-totp-secret-key")
     .innerText({ timeout: 15000 });
@@ -88,7 +89,11 @@ try {
   await page.locator("#totp").fill(totp(secret));
   const label = page.locator("#userLabel");
   if (await label.count()) await label.fill("CI authenticator");
-  await page.locator("input[type=submit]").click();
+  await page
+    .locator("#kc-totp-settings-form")
+    .locator("input[type=submit], button[type=submit]")
+    .first()
+    .click();
   await page.waitForURL(base + "/auth/callback?**");
   assert.equal(
     (await context.request.get(base + "/auth/session")).status(),
@@ -145,6 +150,9 @@ try {
   console.log(
     "Real Keycloak TLS login, OTP, replay, refresh rotation, logout passed",
   );
+} catch (error) {
+  console.error("Authentication integration failed at browser checkpoint");
+  throw error;
 } finally {
   await browser.close();
   proxy.close();

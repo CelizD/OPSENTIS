@@ -2,6 +2,7 @@
 set -eu
 tmp=$(mktemp -d)
 cleanup() {
+  docker logs opsentis-idp-ci 2>&1 | tail -40 || true
   docker rm -f opsentis-idp-ci opsentis-auth-redis-ci >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -15,7 +16,7 @@ import { randomBytes } from "node:crypto";
 const realm = JSON.parse(fs.readFileSync("docs/F03/keycloak-client-template.json"));
 realm.clients[0].redirectUris = ["https://localhost:19302/auth/callback"];
 realm.clients[0].webOrigins = ["https://localhost:19302"];
-realm.users = [{username:"ci-user", enabled:true, email:"ci@example.invalid", firstName:"CI",lastName:"User",emailVerified:true, credentials:[{type:"password",value:randomBytes(24).toString("hex"),temporary:false}]}];
+realm.users = [{username:"ci-user", enabled:true, email:"ci@example.invalid", firstName:"CI",lastName:"User",emailVerified:true, requiredActions:["CONFIGURE_TOTP"], credentials:[{type:"password",value:randomBytes(24).toString("hex"),temporary:false}]}];
 fs.writeFileSync(process.env.AUTH_CI_DIR+"/password",realm.users[0].credentials[0].value,{mode:0o600});
 fs.writeFileSync(process.env.AUTH_CI_DIR+"/realm.json",JSON.stringify(realm));
 JS
