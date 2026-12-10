@@ -19,6 +19,7 @@ import {
   renewSession,
   revokeProviderSession,
 } from "./oidc.js";
+import { PublicRoute } from "../authorization/metadata.js";
 import { sealSession, openSession, sessionKey } from "./session-crypto.js";
 type Request = {
   ip?: string;
@@ -70,6 +71,21 @@ export class AuthStore implements OnApplicationShutdown {
     );
     return Number(count) <= 20;
   }
+  async identity(req: Request) {
+    const id = readCookie(req, "session");
+    if (!this.config || !id || !this.key) throw new Error("No session");
+    await this.ready();
+    const value = await this.redis.get("oidc:session:" + id);
+    if (!value) throw new Error("Expired");
+    const identity = openSession(value, this.key, id).identity;
+    if (
+      identity.expiresAt <= Math.floor(Date.now() / 1000) ||
+      identity.acr !== "2" ||
+      identity.issuer !== this.config.issuer
+    )
+      throw new Error("Invalid session");
+    return identity;
+  }
   async createSession(value: ProviderSession) {
     const id = randomBytes(32).toString("base64url");
     const ttl = Math.min(
@@ -93,6 +109,7 @@ export class AuthStore implements OnApplicationShutdown {
 export class AuthController {
   constructor(private readonly store: AuthStore) {}
   @Get("login")
+  @PublicRoute()
   async login(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -116,6 +133,7 @@ export class AuthController {
     }
   }
   @Get("callback")
+  @PublicRoute()
   async callback(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -158,6 +176,7 @@ export class AuthController {
     }
   }
   @Get("session")
+  @PublicRoute()
   async session(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -175,6 +194,7 @@ export class AuthController {
     }
   }
   @Post("refresh")
+  @PublicRoute()
   async refresh(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -204,6 +224,7 @@ export class AuthController {
     }
   }
   @Post("logout")
+  @PublicRoute()
   async logout(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {

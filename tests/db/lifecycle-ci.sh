@@ -20,7 +20,7 @@ test ! -e "$tmp/bad"
 docker compose exec -T db createdb -U opsentis opsentis_restore_ci
 docker compose exec -T db pg_restore -U opsentis -d opsentis_restore_ci --exit-on-error < "$tmp/restored"
 docker compose exec -T db psql -U opsentis -d opsentis_restore_ci -Atc "SELECT count(*) FROM opsentis.organizations" | grep -x 2
-docker compose exec -T db psql -U opsentis -d opsentis_restore_ci -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 6
+docker compose exec -T db psql -U opsentis -d opsentis_restore_ci -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 7
 # Test failed migration transaction: DDL and ledger must roll back.
 docker compose exec -T db sh -c 'mkdir -p /tmp/failure/migrations'
 docker compose cp packages/db/migrate.sh db:/tmp/failure/migrate.sh

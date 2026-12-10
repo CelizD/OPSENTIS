@@ -1,0 +1,100 @@
+import "../../apps/api/node_modules/reflect-metadata/Reflect.js";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { AuthStore } from "../../apps/api/dist/auth/controller.js";
+const a = "10000000-0000-0000-0000-000000000001",
+  b = "10000000-0000-0000-0000-000000000002",
+  p = "20000000-0000-0000-0000-000000000001",
+  p2 = "20000000-0000-0000-0000-000000000002";
+const root = "http://127.0.0.1:19303/api/v1/organizations/";
+test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session fixture)", async () => {
+  const app = spawn(process.execPath, ["apps/api/dist/main.js"], {
+    env: process.env,
+    stdio: "inherit",
+  });
+  const store = new AuthStore();
+  try {
+    let ready = false;
+    for (let i = 0; i < 60; i++) {
+      try {
+        if ((await fetch("http://127.0.0.1:19303/health/live")).ok) {
+          ready = true;
+          break;
+        }
+      } catch {}
+      await delay(100);
+    }
+    assert.ok(ready);
+    await store.ready();
+    const session = async (subject) => {
+      const { id } = await store.createSession({
+        identity: {
+          issuer: process.env.OIDC_ISSUER,
+          subject,
+          expiresAt: Math.floor(Date.now() / 1000) + 120,
+          acr: "2",
+        },
+        refreshToken: "synthetic-fixture",
+      });
+      return { Cookie: "__Host-session=" + id };
+    };
+    const owner = await session("owner-fixture"),
+      reader = await session("reader-fixture");
+    const service = { Authorization: "Bearer " + process.env.RBAC_TOKEN };
+    const url = (tenant, project) => root + tenant + "/projects/" + project;
+    const get = (tenant, project, headers = {}) =>
+      fetch(url(tenant, project), { headers });
+    if (process.env.RBAC_REVOKED) {
+      assert.equal((await get(a, p, service)).status, 401);
+      return;
+    }
+    const patch = (tenant, project, headers, body) =>
+      fetch(url(tenant, project), {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://app.example",
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await get(a, p)).status, 401);
+    assert.equal(
+      (await get(a, p, { "X-Role": "owner", "X-Subject": "owner-fixture" }))
+        .status,
+      401,
+    );
+    assert.equal((await get(a, p, reader)).status, 200);
+    assert.equal((await get(a, p2, reader)).status, 403);
+    assert.equal((await get(b, p, reader)).status, 403);
+    assert.equal((await get(b, p, owner)).status, 403);
+    assert.equal((await get(a, p2, owner)).status, 200);
+    assert.equal((await get(a, p, service)).status, 200);
+    assert.equal((await get(a, p2, service)).status, 403);
+    assert.equal((await get(b, p, service)).status, 401);
+    assert.equal((await get(a, p, { ...service, ...owner })).status, 401);
+    const version = (await (await get(a, p, owner)).json()).version;
+    const body = { name: "RBAC owner update", version };
+    assert.equal((await patch(a, p, reader, body)).status, 403);
+    assert.equal((await patch(b, p, owner, body)).status, 403);
+    assert.equal((await patch(a, p, service, body)).status, 403);
+    assert.equal(
+      (await patch(a, p, { ...owner, Origin: "https://evil.example" }, body))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await patch(a, p, owner, { ...body, role: "owner" })).status,
+      400,
+    );
+    assert.equal((await patch(a, p, owner, body)).status, 200);
+    assert.equal((await patch(a, p, owner, body)).status, 409);
+    assert.equal((await (await get(a, p, reader)).json()).name, body.name);
+  } finally {
+    store.onApplicationShutdown();
+    app.kill("SIGTERM");
+    await new Promise((r) => app.once("exit", r));
+  }
+});

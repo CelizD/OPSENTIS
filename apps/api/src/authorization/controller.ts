@@ -1,0 +1,193 @@
+import {
+  Controller,
+  Get,
+  Patch,
+  Body,
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  OnApplicationShutdown,
+  Param,
+  Req,
+  Header,
+  UnauthorizedException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  type CanActivate,
+  type ExecutionContext,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { createHash } from "node:crypto";
+import { createPool, withTenantTransaction } from "@opsentis/db";
+import { dependencyUrl } from "@opsentis/config";
+import { AuthStore } from "../auth/controller.js";
+import {
+  allows,
+  serviceAllows,
+  uuid,
+  permissions,
+  type Permission,
+} from "./policy.js";
+
+import { ProtectedRoute } from "./metadata.js";
+type AuthRequest = {
+  headers: { cookie?: string; authorization?: string; origin?: string };
+  params?: { tenant: string; project: string };
+  authorizedProject?: unknown;
+  query: Record<string, unknown>;
+};
+@Injectable()
+export class AuthorizationService implements OnApplicationShutdown {
+  private readonly pool = createPool(
+    dependencyUrl(process.env, "DATABASE_URL"),
+  );
+  constructor(private readonly auth: AuthStore) {}
+  async onApplicationShutdown() {
+    await this.pool.end();
+  }
+  async project(
+    req: AuthRequest,
+    tenant: string,
+    project: string,
+    permission: Permission,
+    update?: { name: string; version: number },
+  ) {
+    if (!uuid(tenant) || !uuid(project)) throw new NotFoundException();
+    tenant = tenant.toLowerCase();
+    project = project.toLowerCase();
+    const bearer = req.headers.authorization;
+    if (
+      update &&
+      bearer === undefined &&
+      (!this.auth.config ||
+        req.headers.origin !== new URL(this.auth.config.redirectUri).origin)
+    )
+      throw new ForbiddenException();
+    let digest: string | undefined;
+    let identity: Awaited<ReturnType<AuthStore["identity"]>> | undefined;
+    if (bearer !== undefined) {
+      if (req.headers.cookie || !/^Bearer [A-Za-z0-9_-]{43}$/.test(bearer))
+        throw new UnauthorizedException();
+      digest = createHash("sha256").update(bearer.slice(7)).digest("hex");
+    } else {
+      try {
+        identity = await this.auth.identity(req);
+      } catch {
+        throw new UnauthorizedException();
+      }
+    }
+    try {
+      return await withTenantTransaction(this.pool, tenant, async (c) => {
+        let permitted = false;
+        if (digest) {
+          const account = await c.query<{ id: string; project_id: string }>(
+            "SELECT id,project_id FROM opsentis.service_accounts WHERE tenant_id=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now()",
+            [tenant, digest],
+          );
+          if (!account.rows[0]) throw new UnauthorizedException();
+          const scopes = await c.query<{ scope: string }>(
+            "SELECT scope FROM opsentis.service_scopes WHERE tenant_id=$1 AND account_id=$2",
+            [tenant, account.rows[0].id],
+          );
+          permitted = serviceAllows(
+            scopes.rows.map((s) => s.scope),
+            permission,
+            account.rows[0].project_id,
+            project,
+          );
+        } else {
+          const rows = await c.query<{
+            role: string;
+            project_id: string | null;
+          }>(
+            "SELECT r.role,r.project_id FROM opsentis.memberships m JOIN opsentis.role_assignments r ON r.tenant_id=m.tenant_id AND r.membership_id=m.id WHERE m.tenant_id=$1 AND m.issuer=$2 AND m.subject=$3",
+            [tenant, identity!.issuer, identity!.subject],
+          );
+          permitted = allows(rows.rows, permission, project);
+        }
+        if (!permitted) throw new ForbiddenException();
+        if (update) {
+          const changed = await c.query(
+            "UPDATE opsentis.projects SET name=$3,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$4 RETURNING id,slug,name,version",
+            [tenant, project, update.name, update.version],
+          );
+          if (!changed.rows[0]) throw new ConflictException();
+          return changed.rows[0];
+        }
+        const result = await c.query(
+          "SELECT id,slug,name,version FROM opsentis.projects WHERE tenant_id=$1 AND id=$2",
+          [tenant, project],
+        );
+        if (!result.rows[0]) throw new NotFoundException();
+        return result.rows[0];
+      });
+    } catch (e) {
+      if (
+        e instanceof ForbiddenException ||
+        e instanceof NotFoundException ||
+        e instanceof UnauthorizedException ||
+        e instanceof ConflictException
+      )
+        throw e;
+      throw new ServiceUnavailableException();
+    }
+  }
+}
+@Injectable()
+export class RouteGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly authorization: AuthorizationService,
+  ) {}
+  async canActivate(ctx: ExecutionContext) {
+    const kind = this.reflector.get<string>("opsentis:route", ctx.getHandler());
+    if (kind === "public") return true;
+    if (!permissions.includes(kind as Permission)) return false;
+    const req = ctx.switchToHttp().getRequest<AuthRequest>();
+    if (!req.params) return false;
+    req.authorizedProject = await this.authorization.project(
+      req,
+      req.params.tenant,
+      req.params.project,
+      kind as Permission,
+    );
+    return true;
+  }
+}
+@Controller("api/v1/organizations/:tenant/projects")
+export class ProjectAuthorizationController {
+  constructor(private readonly authorization: AuthorizationService) {}
+  @Get(":project")
+  @ProtectedRoute("catalog:read")
+  @Header("Cache-Control", "no-store")
+  async get(@Req() req: AuthRequest) {
+    return req.authorizedProject;
+  }
+  @Patch(":project")
+  @ProtectedRoute("catalog:write")
+  @Header("Cache-Control", "no-store")
+  async rename(
+    @Req() req: AuthRequest,
+    @Param("tenant") tenant: string,
+    @Param("project") project: string,
+    @Body() body: unknown,
+  ) {
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      throw new BadRequestException();
+    const value = body as Record<string, unknown>;
+    if (
+      Object.keys(value).some((k) => !["name", "version"].includes(k)) ||
+      typeof value.name !== "string" ||
+      !value.name.trim() ||
+      value.name.length > 200 ||
+      !Number.isSafeInteger(value.version) ||
+      Number(value.version) < 1
+    )
+      throw new BadRequestException();
+    return this.authorization.project(req, tenant, project, "catalog:write", {
+      name: value.name.trim(),
+      version: Number(value.version),
+    });
+  }
+}

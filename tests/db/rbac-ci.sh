@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+db() { docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U opsentis -d opsentis "$@"; }
+token=$(node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))')
+digest=$(printf %s "$token" | sha256sum | cut -d ' ' -f1)
+db <<SQL
+INSERT INTO opsentis.memberships(tenant_id,id,issuer,subject) VALUES
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000011','https://id.example/realms/opsentis','owner-fixture'),
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','https://id.example/realms/opsentis','reader-fixture');
+INSERT INTO opsentis.projects(tenant_id,id,slug,name) VALUES ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','rbac-test','Other project');
+INSERT INTO opsentis.role_assignments(tenant_id,membership_id,project_id,role) VALUES
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000011',NULL,'owner'),
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000001','devops');
+INSERT INTO opsentis.service_accounts(tenant_id,id,project_id,token_digest,expires_at) VALUES
+('10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','$digest',now()+interval '5 minutes');
+INSERT INTO opsentis.service_scopes VALUES ('10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','catalog:read');
+SQL
+docker compose exec -T -e RBAC_TOKEN="$token" -e OIDC_SESSION_KEY="$(openssl rand -hex 32)" -e OIDC_ISSUER=https://id.example/realms/opsentis -e OIDC_CLIENT_ID=opsentis -e OIDC_REDIRECT_URI=https://app.example/auth/callback -e API_PORT=19303 api node --test tests/db/rbac.integration.mjs
+db -Atc "SELECT count(*) FROM opsentis.projects WHERE tenant_id='10000000-0000-0000-0000-000000000002' AND name='Same'" | grep -x 1
+# Real runtime role cannot self-assign permissions even with tenant context.
+if docker compose exec -T -e PGPASSWORD="$API_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_api -d opsentis -c "UPDATE opsentis.role_assignments SET role='owner'"; then exit 1; fi
+if docker compose exec -T -e PGPASSWORD="$WORKER_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_worker -d opsentis -c "SELECT * FROM opsentis.service_accounts"; then exit 1; fi
+db -c "UPDATE opsentis.service_accounts SET revoked_at=now() WHERE id='60000000-0000-0000-0000-000000000001'"
+docker compose exec -T -e RBAC_TOKEN="$token" -e RBAC_REVOKED=1 -e OIDC_SESSION_KEY="$(openssl rand -hex 32)" -e OIDC_ISSUER=https://id.example/realms/opsentis -e OIDC_CLIENT_ID=opsentis -e OIDC_REDIRECT_URI=https://app.example/auth/callback -e API_PORT=19303 api node --test tests/db/rbac.integration.mjs
