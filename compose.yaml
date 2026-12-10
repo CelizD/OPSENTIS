@@ -52,6 +52,9 @@ services:
       OPSENTIS_MODE: sandbox
       DATABASE_URL: postgresql://opsentis_api:${API_DB_PASSWORD}@db:5432/opsentis
       REDIS_URL: redis://redis:6379
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
     ports: ["127.0.0.1:3001:3001"]
     depends_on:
       migrate: { condition: service_completed_successfully }

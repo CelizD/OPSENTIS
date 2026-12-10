@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { AuthController, AuthStore } from "./auth/controller.js";
 import {
   Controller,
   Get,
@@ -63,7 +64,10 @@ class HealthController {
     return this.live();
   }
 }
-@Module({ controllers: [HealthController], providers: [Dependencies] })
+@Module({
+  controllers: [HealthController, AuthController],
+  providers: [Dependencies, AuthStore],
+})
 class AppModule {}
 async function main() {
   const config = sandboxConfig(process.env);
