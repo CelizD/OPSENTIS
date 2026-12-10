@@ -41,6 +41,7 @@ jobs:
           sh tests/db/catalog-ci.sh
           docker compose up -d --build --wait
           sh tests/db/rls-ci.sh
+          sh tests/db/operational-ci.sh
           curl --fail http://127.0.0.1:3001/health/ready
           curl --fail http://127.0.0.1:3000/overview
           docker compose exec -T db psql -U opsentis -d opsentis -c "CREATE TABLE IF NOT EXISTS sandbox_persistence (id integer PRIMARY KEY); INSERT INTO sandbox_persistence VALUES (1) ON CONFLICT DO NOTHING;"

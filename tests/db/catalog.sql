@@ -33,7 +33,7 @@ BEGIN
     RAISE EXCEPTION 'unsafe role';
   END IF;
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='opsentis' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
+    WHERE n.nspname='opsentis' AND c.relname IN ('organizations','memberships','projects','environments','services') AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
     AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname='opsentis_api')) <> 5 THEN
     RAISE EXCEPTION 'RLS or ownership missing';
   END IF;

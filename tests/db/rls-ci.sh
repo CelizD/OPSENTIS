@@ -33,7 +33,7 @@ BEGIN
     RAISE EXCEPTION 'runtime role escalation';
   END IF;
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
-    WHERE n.nspname='opsentis' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
+    WHERE n.nspname='opsentis' AND c.relname IN ('organizations','memberships','projects','environments','services') AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity
     AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname='opsentis_migrator')) <> 5 THEN
     RAISE EXCEPTION 'catalog ownership or RLS missing';
   END IF;

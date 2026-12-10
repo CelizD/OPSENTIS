@@ -243,7 +243,7 @@ test("F02.02: real login, RLS CRUD, tenant context, reuse and role boundaries", 
           "SELECT count(*)::int AS n FROM opsentis_migrations.applied",
         )
       ).rows[0].n,
-      3,
+      4,
     );
   } finally {
     await Promise.all([api.end(), worker.end(), migration.end()]);
