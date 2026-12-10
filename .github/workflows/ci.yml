@@ -29,6 +29,8 @@ jobs:
       - name: Secret checks
         run: |
           if git grep -I -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}' -- ':!*.yml'; then exit 1; fi
+      - name: Keycloak TLS and MFA integration
+        run: sh tests/auth/keycloak-ci.sh
       - name: Docker smoke
         env:
           POSTGRES_PASSWORD: sandbox_ci_only_123

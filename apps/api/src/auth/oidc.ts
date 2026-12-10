@@ -63,6 +63,9 @@ export function beginLogin(config: OidcConfig) {
       .digest("base64url"),
     code_challenge_method: "S256",
     acr_values: "2",
+    claims: JSON.stringify({
+      id_token: { acr: { essential: true, values: ["2"] } },
+    }),
   }).toString();
   return { state, url: url.href };
 }
@@ -79,7 +82,7 @@ export function validateIdToken(
   token: string,
   keys: Jwk[],
   config: OidcConfig,
-  nonce: string,
+  nonce: string | undefined,
   now = Math.floor(Date.now() / 1000),
 ): Identity {
   if (typeof token !== "string" || token.length > 16384)
@@ -135,7 +138,7 @@ export function validateIdToken(
     claims.exp - claims.iat > 600 ||
     (claims.nbf !== undefined &&
       (typeof claims.nbf !== "number" || claims.nbf > now)) ||
-    claims.nonce !== nonce
+    (nonce !== undefined && claims.nonce !== nonce)
   )
     throw new Error("Invalid JWT claims");
   // Require provider-configured MFA for every sandbox login, stricter than privileged-only.
@@ -162,7 +165,7 @@ export async function exchangeCode(
   config: OidcConfig,
   code: string,
   state: LoginState,
-): Promise<Identity> {
+): Promise<ProviderSession> {
   const tokens = await providerJson(
     config.issuer + "/protocol/openid-connect/token",
     {
@@ -181,5 +184,68 @@ export async function exchangeCode(
     config.issuer + "/protocol/openid-connect/certs",
   );
   if (!Array.isArray(jwks.keys)) throw new Error("Invalid JWKS");
-  return validateIdToken(tokens.id_token, jwks.keys, config, state.nonce);
+  return {
+    identity: validateIdToken(tokens.id_token, jwks.keys, config, state.nonce),
+    refreshToken: checkedRefresh(tokens.refresh_token),
+  };
+}
+
+export type ProviderSession = { identity: Identity; refreshToken: string };
+function checkedRefresh(value: unknown): string {
+  if (typeof value !== "string" || !value || value.length > 16384)
+    throw new Error("Invalid refresh token");
+  return value;
+}
+export async function renewSession(
+  config: OidcConfig,
+  previous: ProviderSession,
+): Promise<ProviderSession> {
+  const tokens = await providerJson(
+    config.issuer + "/protocol/openid-connect/token",
+    {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: config.clientId,
+        refresh_token: previous.refreshToken,
+      }),
+    },
+  );
+  const jwks = await providerJson(
+    config.issuer + "/protocol/openid-connect/certs",
+  );
+  if (!Array.isArray(jwks.keys)) throw new Error("Invalid JWKS");
+  const identity = validateIdToken(
+    tokens.id_token,
+    jwks.keys,
+    config,
+    undefined,
+  );
+  const refreshToken = checkedRefresh(tokens.refresh_token);
+  if (
+    identity.subject !== previous.identity.subject ||
+    refreshToken === previous.refreshToken
+  )
+    throw new Error("Invalid refresh rotation");
+  return { identity, refreshToken };
+}
+export async function revokeProviderSession(
+  config: OidcConfig,
+  session: ProviderSession,
+): Promise<void> {
+  const response = await fetch(
+    config.issuer + "/protocol/openid-connect/logout",
+    {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: config.clientId,
+        refresh_token: session.refreshToken,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  if (!response.ok) throw new Error("Provider logout failed");
 }
