@@ -15,7 +15,7 @@ Este paquete define las 18 fases (F00–F17) y 107 subfases, incluye la base F01
 7. TRACEABILITY.csv (seguimiento por bloque), phase_registry.json (consumo automatizado)
 8. AGENTS.md, CLOSURE_TEMPLATE.md y SHA256SUMS
 
-El piloto integra solo proyectos y servicios autorizados. No se han creado credenciales, repositorios, despliegues ni ejecutado CI.
+El piloto integra solo proyectos y servicios autorizados. Repositorio público y CI de sandbox; sin despliegue productivo ni credenciales externas.
 
 ## Identidad del producto
 
@@ -43,7 +43,7 @@ pnpm audit
 ```
 
 Para levantar todos los servicios: copiar `.env.example` a `.env`, reemplazar
-POSTGRES_PASSWORD por una contraseña local alfanumérica, ejecutar
+POSTGRES_PASSWORD, API_DB_PASSWORD, WORKER_DB_PASSWORD y MIGRATION_DB_PASSWORD por contraseñas locales alfanuméricas distintas (roles mínimo 16 caracteres), ejecutar
 `docker compose up --build -d --wait`. Abrir http://localhost:3000 y
 http://localhost:3001/health/ready. Detener con `docker compose down` (conserva
 volúmenes). `docker compose down -v` elimina datos de sandbox intencionalmente.
@@ -53,3 +53,9 @@ El API solo ofrece health, el worker procesa heartbeats y el collector genera
 heartbeat simulado. No hay acceso a proyectos externos. Los módulos planificados
 no se presentan como funcionales. El paquete incluye código y lockfile, no
 node_modules ni compilados. No se requiere conexión a GitHub para ejecutarlo.
+
+## F02 — persistencia
+
+F02.01: migraciones y pruebas del catálogo en `packages/db/migrations` y `tests/db`. Consultar [runbook](docs/F02/F02.01.md). F02.02 incorpora RLS por transacción y roles separados; los endpoints autenticados siguen pendientes de F03. Ver [runbook RLS](docs/F02/F02.02.md).
+
+F02.03 incorpora ocho tablas operativas con RLS, índices y particiones hash; consultar [modelo operativo](docs/F02/F02.03.md).

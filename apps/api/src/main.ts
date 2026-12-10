@@ -33,7 +33,9 @@ class Dependencies implements OnApplicationShutdown {
       if (this.redis.status === "wait") await this.redis.connect();
       if (this.redis.status !== "ready") return false;
       const [db, cache] = await Promise.all([
-        this.pool.query("SELECT 1"),
+        this.pool.query(
+          "SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolname = 'opsentis_api' AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb",
+        ),
         this.redis.ping(),
       ]);
       return db.rowCount === 1 && cache === "PONG";
