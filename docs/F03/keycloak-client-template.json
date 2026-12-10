@@ -3,6 +3,7 @@
   "enabled": true,
   "sslRequired": "all",
   "registrationAllowed": false,
+  "resetPasswordAllowed": true,
   "accessTokenLifespan": 300,
   "clients": [
     {

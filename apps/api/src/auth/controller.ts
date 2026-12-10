@@ -8,7 +8,7 @@ import {
   OnApplicationShutdown,
 } from "@nestjs/common";
 import { Redis } from "ioredis";
-import { randomBytes } from "node:crypto";
+import { SessionRegistry } from "./session-registry.js";
 import { dependencyUrl } from "@opsentis/config";
 import {
   beginLogin,
@@ -20,7 +20,7 @@ import {
   revokeProviderSession,
 } from "./oidc.js";
 import { PublicRoute } from "../authorization/metadata.js";
-import { sealSession, openSession, sessionKey } from "./session-crypto.js";
+import { sessionKey } from "./session-crypto.js";
 type Request = {
   ip?: string;
   headers: { cookie?: string; origin?: string };
@@ -75,9 +75,8 @@ export class AuthStore implements OnApplicationShutdown {
     const id = readCookie(req, "session");
     if (!this.config || !id || !this.key) throw new Error("No session");
     await this.ready();
-    const value = await this.redis.get("oidc:session:" + id);
-    if (!value) throw new Error("Expired");
-    const identity = openSession(value, this.key, id).identity;
+    const { value } = await this.registry().read(id);
+    const identity = value.identity;
     if (
       identity.expiresAt <= Math.floor(Date.now() / 1000) ||
       identity.acr !== "2" ||
@@ -86,20 +85,12 @@ export class AuthStore implements OnApplicationShutdown {
       throw new Error("Invalid session");
     return identity;
   }
-  async createSession(value: ProviderSession) {
-    const id = randomBytes(32).toString("base64url");
-    const ttl = Math.min(
-      300,
-      value.identity.expiresAt - Math.floor(Date.now() / 1000),
-    );
-    if (ttl <= 0 || !this.key) throw new Error("Expired");
-    await this.redis.set(
-      "oidc:session:" + id,
-      sealSession(value, this.key, id),
-      "EX",
-      ttl,
-    );
-    return { id, ttl };
+  registry() {
+    if (!this.key) throw new Error("Disabled");
+    return new SessionRegistry(this.redis, this.key);
+  }
+  async createSession(value: ProviderSession, startedAt?: number) {
+    return this.registry().create(value, startedAt);
   }
   onApplicationShutdown() {
     this.redis.disconnect();
@@ -158,14 +149,18 @@ export class AuthController {
       }
       const value = await this.store.redis.getdel("oidc:state:" + state);
       if (!value) throw new Error("Replay");
-      const identity = await exchangeCode(
-        config,
-        code,
-        JSON.parse(value) as LoginState,
-      );
+      const loginState = JSON.parse(value) as LoginState;
+      const identity = await exchangeCode(config, code, loginState);
       const oldSession = readCookie(req, "session");
-      if (oldSession) await this.store.redis.del("oidc:session:" + oldSession);
-      const { id: session, ttl } = await this.store.createSession(identity);
+      if (oldSession)
+        await this.store
+          .registry()
+          .remove(oldSession)
+          .catch(() => {});
+      const { id: session, ttl } = await this.store.createSession(
+        identity,
+        loginState.startedAt,
+      );
       res.setHeader("Set-Cookie", [
         cookie("oidc", "", 0),
         cookie("session", session, ttl),
@@ -180,14 +175,7 @@ export class AuthController {
   async session(@Req() req: Request, @Res() res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {
-      const key = readCookie(req, "session");
-      if (!this.store.config || !key) throw new Error("No session");
-      await this.store.ready();
-      const value = await this.store.redis.get("oidc:session:" + key);
-      if (!value) throw new Error("Expired");
-      const identity = openSession(value, this.store.key!, key).identity;
-      if (identity.expiresAt <= Math.floor(Date.now() / 1000))
-        throw new Error("Expired");
+      await this.store.identity(req);
       res.status(200).json({ authenticated: true });
     } catch {
       res.status(401).json({ error: "Authentication required" });
@@ -210,18 +198,51 @@ export class AuthController {
         res.status(429).json({ error: "Rate limit" });
         return;
       }
-      const value = await this.store.redis.getdel("oidc:session:" + key);
-      if (!value) throw new Error("Expired or replayed");
-      const previous = openSession(value, this.store.key!, key);
-      if (previous.identity.expiresAt <= Math.floor(Date.now() / 1000))
-        throw new Error("Expired");
-      const renewed = await renewSession(config, previous);
-      const { id, ttl } = await this.store.createSession(renewed);
+      const claimed = await this.store.registry().claimRefresh(key);
+      let renewed;
+      try {
+        renewed = await renewSession(config, claimed.value);
+      } catch (error) {
+        await this.store
+          .registry()
+          .remove(key, claimed.encrypted)
+          .catch(() => {});
+        throw error;
+      }
+      let replacement;
+      try {
+        replacement = await this.store
+          .registry()
+          .create(renewed, claimed.startedAt, key, claimed.encrypted);
+      } catch (error) {
+        await revokeProviderSession(config, renewed).catch(() => {});
+        throw error;
+      }
+      const { id, ttl } = replacement;
       res.setHeader("Set-Cookie", cookie("session", id, ttl));
       res.status(200).json({ authenticated: true });
     } catch {
       res.status(401).json({ error: "Renewal rejected" });
     }
+  }
+  @Get("sessions")
+  @PublicRoute()
+  async sessions(@Req() req: Request, @Res() res: Response) {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      await this.store.identity(req);
+      res
+        .status(200)
+        .json(await this.store.registry().list(readCookie(req, "session")!));
+    } catch {
+      res.status(401).json({ error: "Authentication required" });
+    }
+  }
+  @Get("recovery")
+  @PublicRoute()
+  async recovery(@Req() req: Request, @Res() res: Response) {
+    // Keycloak owns credentials and reset-email flow; no username is accepted here.
+    return this.login(req, res);
   }
   @Post("logout")
   @PublicRoute()
@@ -234,13 +255,17 @@ export class AuthController {
       const key = readCookie(req, "session");
       if (key) {
         await this.store.ready();
-        const value = await this.store.redis.getdel("oidc:session:" + key);
+        const sessions = await this.store.registry().revokeAll(key);
         res.setHeader("Set-Cookie", cookie("session", "", 0));
-        if (value)
-          await revokeProviderSession(
-            config,
-            openSession(value, this.store.key!, key),
-          );
+        const results = await Promise.allSettled(
+          sessions.map((s) => revokeProviderSession(config, s)),
+        );
+        if (results.some((r) => r.status === "rejected")) {
+          res.status(503).json({
+            error: "Local sessions revoked; provider revocation incomplete",
+          });
+          return;
+        }
       }
       res.setHeader("Set-Cookie", cookie("session", "", 0));
       res.status(200).json({ authenticated: false });

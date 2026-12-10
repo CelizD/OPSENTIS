@@ -5,12 +5,18 @@ export type OidcConfig = {
   clientId: string;
   redirectUri: string;
 };
-export type LoginState = { state: string; verifier: string; nonce: string };
+export type LoginState = {
+  state: string;
+  verifier: string;
+  nonce: string;
+  startedAt: number;
+};
 export type Identity = {
   issuer: string;
   subject: string;
   expiresAt: number;
   acr: string | null;
+  authTime?: number;
 };
 type Jwk = {
   kid: string;
@@ -49,12 +55,15 @@ export function beginLogin(config: OidcConfig) {
     state: random(),
     verifier: random(),
     nonce: random(),
+    startedAt: Date.now(),
   };
   const url = new URL(config.issuer + "/protocol/openid-connect/auth");
   url.search = new URLSearchParams({
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
     response_type: "code",
+    prompt: "login",
+    max_age: "300",
     scope: "openid",
     state: state.state,
     nonce: state.nonce,
@@ -148,6 +157,11 @@ export function validateIdToken(
     subject: claims.sub,
     expiresAt: claims.exp,
     acr: "2",
+    ...(typeof claims.auth_time === "number" &&
+    Number.isSafeInteger(claims.auth_time) &&
+    claims.auth_time <= now
+      ? { authTime: claims.auth_time }
+      : {}),
   };
 }
 async function providerJson(url: string, options: RequestInit = {}) {
@@ -228,6 +242,9 @@ export async function renewSession(
     refreshToken === previous.refreshToken
   )
     throw new Error("Invalid refresh rotation");
+  if (previous.identity.authTime !== undefined)
+    identity.authTime = previous.identity.authTime;
+  else delete identity.authTime;
   return { identity, refreshToken };
 }
 export async function revokeProviderSession(

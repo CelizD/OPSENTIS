@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Patch,
+  Post,
   Body,
   BadRequestException,
   ConflictException,
@@ -105,6 +106,18 @@ export class AuthorizationService implements OnApplicationShutdown {
             [tenant, identity!.issuer, identity!.subject],
           );
           permitted = allows(rows.rows, permission, project);
+          if (
+            !permitted &&
+            permission === "catalog:write" &&
+            identity!.authTime !== undefined &&
+            identity!.authTime >= Math.floor(Date.now() / 1000) - 300
+          ) {
+            const eligible = await c.query(
+              "SELECT 1 FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id AND m.id=r.requester_id WHERE r.tenant_id=$1 AND r.project_id=$2 AND m.issuer=$3 AND m.subject=$4 AND r.revoked_at IS NULL AND r.expires_at>now() AND (SELECT count(DISTINCT a.approver_id) FROM opsentis.emergency_approvals a JOIN opsentis.role_assignments ra ON ra.tenant_id=a.tenant_id AND ra.membership_id=a.approver_id AND ra.role='owner' AND ra.project_id IS NULL WHERE a.tenant_id=r.tenant_id AND a.request_id=r.id AND a.approver_id<>r.requester_id)>=2",
+              [tenant, project, identity!.issuer, identity!.subject],
+            );
+            permitted = !!eligible.rowCount;
+          }
         }
         if (!permitted) throw new ForbiddenException();
         if (update) {
@@ -132,6 +145,40 @@ export class AuthorizationService implements OnApplicationShutdown {
         throw e;
       throw new ServiceUnavailableException();
     }
+  }
+  async approve(
+    req: AuthRequest,
+    tenant: string,
+    project: string,
+    requestId: string,
+  ) {
+    if (!uuid(tenant) || !uuid(project) || !uuid(requestId))
+      throw new NotFoundException();
+    if (
+      req.headers.authorization ||
+      !this.auth.config ||
+      req.headers.origin !== new URL(this.auth.config.redirectUri).origin
+    )
+      throw new ForbiddenException();
+    let identity;
+    try {
+      identity = await this.auth.identity(req);
+    } catch {
+      throw new UnauthorizedException();
+    }
+    if (
+      identity.authTime === undefined ||
+      identity.authTime < Math.floor(Date.now() / 1000) - 300
+    )
+      throw new ForbiddenException();
+    return withTenantTransaction(this.pool, tenant, async (c) => {
+      const result = await c.query(
+        "INSERT INTO opsentis.emergency_approvals(tenant_id,request_id,approver_id) SELECT r.tenant_id,r.id,m.id FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id JOIN opsentis.role_assignments ra ON ra.tenant_id=m.tenant_id AND ra.membership_id=m.id AND ra.role='owner' AND ra.project_id IS NULL WHERE r.tenant_id=$1 AND r.project_id=$2 AND r.id=$3 AND r.requester_id<>m.id AND r.revoked_at IS NULL AND r.expires_at>now() AND m.issuer=$4 AND m.subject=$5 ON CONFLICT DO NOTHING RETURNING request_id",
+        [tenant, project, requestId, identity.issuer, identity.subject],
+      );
+      if (!result.rowCount) throw new ForbiddenException();
+      return { approved: true };
+    });
   }
 }
 @Injectable()
@@ -163,6 +210,17 @@ export class ProjectAuthorizationController {
   @Header("Cache-Control", "no-store")
   async get(@Req() req: AuthRequest) {
     return req.authorizedProject;
+  }
+  @Post(":project/emergency/:request/approve")
+  @ProtectedRoute("org:admin")
+  @Header("Cache-Control", "no-store")
+  async approve(
+    @Req() req: AuthRequest,
+    @Param("tenant") tenant: string,
+    @Param("project") project: string,
+    @Param("request") request: string,
+  ) {
+    return this.authorization.approve(req, tenant, project, request);
   }
   @Patch(":project")
   @ProtectedRoute("catalog:write")

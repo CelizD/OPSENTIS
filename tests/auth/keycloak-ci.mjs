@@ -3,7 +3,7 @@ import { createServer } from "node:https";
 import { request } from "node:http";
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 const dir = process.env.AUTH_CI_DIR;
@@ -133,6 +133,35 @@ try {
     ).status,
     401,
   );
+  const second = await browser.newContext({ ignoreHTTPSErrors: true });
+  const secondPage = await second.newPage();
+  await secondPage.goto(base + "/auth/login");
+  await secondPage.locator("#username").fill("ci-user");
+  await secondPage
+    .locator("#password")
+    .fill(readFileSync(dir + "/password", "utf8"));
+  await secondPage.locator("#kc-login").click();
+  await secondPage.locator("#otp").waitFor({ timeout: 15000 });
+  await delay((30 - (Math.floor(Date.now() / 1000) % 30)) * 1000 + 1000);
+  await secondPage.locator("#otp").fill(totp(secret));
+  await secondPage
+    .locator("#kc-otp-login-form")
+    .locator("input[type=submit],button[type=submit]")
+    .first()
+    .click();
+  await secondPage.waitForURL(base + "/auth/callback?**");
+  assert.equal(
+    (await second.request.get(base + "/auth/session")).status(),
+    200,
+  );
+  assert.equal(
+    (await (await context.request.get(base + "/auth/sessions")).json())
+      .activeSessions,
+    2,
+  );
+  const secondCookie = (await second.cookies(base)).find(
+    (c) => c.name === "__Host-session",
+  );
   assert.equal(
     (
       await context.request.post(base + "/auth/logout", {
@@ -145,6 +174,19 @@ try {
     (await context.request.get(base + "/auth/session")).status(),
     401,
   );
+  assert.equal(
+    (await second.request.get(base + "/auth/session")).status(),
+    401,
+  );
+  assert.equal(
+    (
+      await fetch(base + "/auth/session", {
+        headers: { Cookie: "__Host-session=" + secondCookie.value },
+      })
+    ).status,
+    401,
+  );
+  await second.close();
   await page.goto(base + "/auth/login");
   await page.locator("#username").waitFor({ timeout: 15000 });
   await page.locator("#username").fill("ci-user");
@@ -201,6 +243,75 @@ try {
     ).status,
     401,
   );
+  const recovery = await browser.newContext({ ignoreHTTPSErrors: true });
+  const recoveryPage = await recovery.newPage();
+  await recoveryPage.goto(base + "/auth/recovery");
+  await recoveryPage.getByRole("link", { name: /forgot password/i }).click();
+  await recoveryPage.locator("#username").fill("ci-user");
+  await recoveryPage
+    .locator("input[type=submit],button[type=submit]")
+    .first()
+    .click();
+  let message;
+  for (let i = 0; i < 40; i++) {
+    const inbox = await (
+      await fetch("http://127.0.0.1:18025/api/v1/messages")
+    ).json();
+    if (inbox.messages?.length) {
+      message = await (
+        await fetch(
+          "http://127.0.0.1:18025/api/v1/message/" + inbox.messages[0].ID,
+        )
+      ).json();
+      break;
+    }
+    await delay(500);
+  }
+  assert.ok(message, "Recovery email must reach isolated mailbox");
+  const resetLink = message.Text?.match(
+    /https:\/\/localhost:18443\/[^\s<>]+/g,
+  )?.find((link) => link.includes("action-token"));
+  assert.ok(resetLink, "Recovery email must include action token");
+  await recoveryPage.goto(resetLink);
+  const continueLink = recoveryPage.getByRole("link", {
+    name: /click here to proceed/i,
+  });
+  if (await continueLink.count()) await continueLink.click();
+  await recoveryPage.locator("#password-new").waitFor({ timeout: 15000 });
+  const newPassword = randomBytes(24).toString("hex");
+  await recoveryPage.locator("#password-new").fill(newPassword);
+  await recoveryPage.locator("#password-confirm").fill(newPassword);
+  await recoveryPage
+    .locator("input[type=submit],button[type=submit]")
+    .first()
+    .click();
+  // Recovery must not bypass MFA; normal login with the prior password fails.
+  const verifyRecovery = await browser.newContext({ ignoreHTTPSErrors: true });
+  const verifyPage = await verifyRecovery.newPage();
+  await verifyPage.goto(base + "/auth/login");
+  await verifyPage.locator("#username").fill("ci-user");
+  await verifyPage
+    .locator("#password")
+    .fill(readFileSync(dir + "/password", "utf8"));
+  await verifyPage.locator("#kc-login").click();
+  await verifyPage.locator("#username").waitFor({ timeout: 15000 });
+  assert.equal(
+    (await verifyRecovery.request.get(base + "/auth/session")).status(),
+    401,
+  );
+  await verifyPage.locator("#username").fill("ci-user");
+  await verifyPage.locator("#password").fill(newPassword);
+  await verifyPage.locator("#kc-login").click();
+  await verifyPage
+    .locator("#otp, #mode-manual")
+    .first()
+    .waitFor({ timeout: 15000 });
+  assert.equal(
+    (await verifyRecovery.request.get(base + "/auth/session")).status(),
+    401,
+  );
+  await verifyRecovery.close();
+  await recovery.close();
   let limited = false;
   for (let i = 0; i < 25; i++) {
     const result = await context.request.get(base + "/auth/login", {

@@ -35,6 +35,7 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
           subject,
           expiresAt: Math.floor(Date.now() / 1000) + 120,
           acr: "2",
+          authTime: Math.floor(Date.now() / 1000),
         },
         refreshToken: "synthetic-fixture",
       });
@@ -92,6 +93,49 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal((await patch(a, p, owner, body)).status, 200);
     assert.equal((await patch(a, p, owner, body)).status, 409);
     assert.equal((await (await get(a, p, reader)).json()).name, body.name);
+    const secondOwner = await session("owner-two-fixture");
+    const emergency =
+      url(a, p) + "/emergency/70000000-0000-0000-0000-000000000001/approve";
+    const approve = (headers) =>
+      fetch(emergency, {
+        method: "POST",
+        headers: { Origin: "https://app.example", ...headers },
+      });
+    const latest = (await (await get(a, p, owner)).json()).version;
+    const elevated = { name: "Emergency update", version: latest };
+    assert.equal((await approve(reader)).status, 403);
+    assert.equal((await approve(owner)).status, 201);
+    assert.equal((await approve(owner)).status, 403);
+    assert.equal((await patch(a, p, reader, elevated)).status, 403);
+    assert.equal((await approve(secondOwner)).status, 201);
+    assert.equal((await patch(a, p, reader, elevated)).status, 200);
+    assert.equal((await patch(a, p2, reader, elevated)).status, 403);
+    // Real Redis: one claimant wins, global revocation prevents stale refresh and login.
+    const registry = store.registry();
+    const synthetic = {
+      identity: {
+        issuer: process.env.OIDC_ISSUER,
+        subject: "race-fixture",
+        expiresAt: Math.floor(Date.now() / 1000) + 120,
+        acr: "2",
+      },
+      refreshToken: "synthetic",
+    };
+    const first = await registry.create(synthetic),
+      second = await registry.create(synthetic);
+    const claims = await Promise.allSettled([
+      registry.claimRefresh(first.id),
+      registry.claimRefresh(first.id),
+    ]);
+    assert.equal(claims.filter((c) => c.status === "fulfilled").length, 1);
+    const claim = claims.find((c) => c.status === "fulfilled").value;
+    assert.equal((await registry.list(second.id)).activeSessions, 2);
+    assert.equal((await registry.revokeAll(second.id)).length, 2);
+    await assert.rejects(registry.read(first.id));
+    await assert.rejects(
+      registry.create(synthetic, claim.startedAt, first.id, claim.encrypted),
+    );
+    await assert.rejects(registry.create(synthetic, claim.startedAt));
   } finally {
     store.onApplicationShutdown();
     app.kill("SIGTERM");

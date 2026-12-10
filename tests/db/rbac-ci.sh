@@ -6,11 +6,14 @@ digest=$(printf %s "$token" | sha256sum | cut -d ' ' -f1)
 db <<SQL
 INSERT INTO opsentis.memberships(tenant_id,id,issuer,subject) VALUES
 ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000011','https://id.example/realms/opsentis','owner-fixture'),
-('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','https://id.example/realms/opsentis','reader-fixture');
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','https://id.example/realms/opsentis','reader-fixture'),
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000013','https://id.example/realms/opsentis','owner-two-fixture');
 INSERT INTO opsentis.projects(tenant_id,id,slug,name) VALUES ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','rbac-test','Other project');
 INSERT INTO opsentis.role_assignments(tenant_id,membership_id,project_id,role) VALUES
 ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000011',NULL,'owner'),
-('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000001','devops');
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000001','devops'),
+('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000013',NULL,'owner');
+INSERT INTO opsentis.emergency_requests(tenant_id,id,project_id,requester_id,reason,expires_at) VALUES ('10000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000012','Synthetic emergency fixture',now()+interval '5 minutes');
 INSERT INTO opsentis.service_accounts(tenant_id,id,project_id,token_digest,expires_at) VALUES
 ('10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','$digest',now()+interval '5 minutes');
 INSERT INTO opsentis.service_scopes VALUES ('10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','catalog:read');

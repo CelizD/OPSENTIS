@@ -18,7 +18,7 @@ db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 3
 docker compose run --rm --no-deps migrate sh /migrations/migrate.sh 004
 db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 4
 docker compose run --rm --no-deps migrate
-db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 7
+db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 8
 db -Atc "SELECT count(*) FROM sandbox_persistence WHERE id=1" | grep -x 1
 db < tests/db/catalog.sql
 # Real LOGIN, not SET ROLE. API is not a DDL owner or superuser.
@@ -29,4 +29,4 @@ docker compose exec -T db sh -c 'echo "-- tampered" >> /tmp/f02/migrations/001_c
 if docker compose exec -T -e PGUSER=opsentis -e PGDATABASE=opsentis db sh /tmp/f02/migrate.sh; then
   echo "Migration drift was accepted" >&2; exit 1
 fi
-db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 7
+db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 8
