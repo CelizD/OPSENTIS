@@ -268,16 +268,56 @@ try {
     await delay(500);
   }
   assert.ok(message, "Recovery email must reach isolated mailbox");
-  const resetLink = message.Text?.match(
-    /https:\/\/localhost:18443\/[^\s<>]+/g,
-  )?.find((link) => link.includes("action-token"));
+  const resetLink =
+    message.HTML?.match(/href="([^"]*action-token[^"]*)"/i)?.[1]?.replace(
+      /&amp;/g,
+      "&",
+    ) ??
+    message.Text?.match(/https:\/\/localhost:18443\/[^\s<>]+/g)?.find((link) =>
+      link.includes("action-token"),
+    );
   assert.ok(resetLink, "Recovery email must include action token");
-  await recoveryPage.goto(resetLink);
-  const continueLink = recoveryPage.getByRole("link", {
-    name: /click here to proceed/i,
-  });
-  if (await continueLink.count()) await continueLink.click();
-  await recoveryPage.locator("#password-new").waitFor({ timeout: 15000 });
+  const resetUrl = new URL(resetLink);
+  assert.equal(resetUrl.origin, "https://localhost:18443");
+  await recoveryPage.goto(resetUrl.href);
+  const resetForm = recoveryPage.locator("#password-new");
+  const proceed = recoveryPage
+    .locator("#kc-info-message a, a[href*='action-token']")
+    .first();
+  const otp = recoveryPage.locator("#otp");
+  for (let i = 0; i < 4; i++) {
+    await Promise.race([
+      resetForm.waitFor({ timeout: 15000 }),
+      proceed.waitFor({ timeout: 15000 }),
+      otp.waitFor({ timeout: 15000 }),
+    ]).catch(() => {});
+    if (await resetForm.isVisible()) break;
+    if (await proceed.isVisible()) {
+      await proceed.click();
+      continue;
+    }
+    if (await otp.isVisible()) {
+      await delay((30 - (Math.floor(Date.now() / 1000) % 30)) * 1000 + 1000);
+      await otp.fill(totp(secret));
+      await recoveryPage
+        .locator("#kc-otp-login-form")
+        .locator("input[type=submit],button[type=submit]")
+        .first()
+        .click();
+      continue;
+    }
+    // Log only harmless test diagnostics, never URL query or page content.
+    console.error(
+      "Recovery checkpoint",
+      new URL(recoveryPage.url()).pathname,
+      await recoveryPage.title(),
+      await recoveryPage
+        .locator("form")
+        .evaluateAll((forms) => forms.map((f) => f.id)),
+    );
+    break;
+  }
+  await resetForm.waitFor({ timeout: 15000 });
   const newPassword = randomBytes(24).toString("hex");
   await recoveryPage.locator("#password-new").fill(newPassword);
   await recoveryPage.locator("#password-confirm").fill(newPassword);
