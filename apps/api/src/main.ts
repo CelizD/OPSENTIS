@@ -1,5 +1,13 @@
 import "reflect-metadata";
 import {
+  AuthorizationService,
+  ProjectAuthorizationController,
+  RouteGuard,
+} from "./authorization/controller.js";
+import { PublicRoute } from "./authorization/metadata.js";
+import { APP_GUARD } from "@nestjs/core";
+import { AuthController, AuthStore } from "./auth/controller.js";
+import {
   Controller,
   Get,
   Module,
@@ -51,10 +59,10 @@ class Dependencies implements OnApplicationShutdown {
 @Controller("health")
 class HealthController {
   constructor(private readonly deps: Dependencies) {}
-  @Get("live") live(): Health {
+  @Get("live") @PublicRoute() live(): Health {
     return { status: "ok", mode: "sandbox" };
   }
-  @Get("ready") async ready(): Promise<Health> {
+  @Get("ready") @PublicRoute() async ready(): Promise<Health> {
     if (!(await this.deps.ready()))
       throw new ServiceUnavailableException({
         status: "unavailable",
@@ -63,7 +71,19 @@ class HealthController {
     return this.live();
   }
 }
-@Module({ controllers: [HealthController], providers: [Dependencies] })
+@Module({
+  controllers: [
+    HealthController,
+    AuthController,
+    ProjectAuthorizationController,
+  ],
+  providers: [
+    Dependencies,
+    AuthStore,
+    AuthorizationService,
+    { provide: APP_GUARD, useClass: RouteGuard },
+  ],
+})
 class AppModule {}
 async function main() {
   const config = sandboxConfig(process.env);
