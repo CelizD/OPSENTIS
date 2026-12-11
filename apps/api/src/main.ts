@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import {
   AuthorizationService,
+  AuditController,
   ProjectAuthorizationController,
   RouteGuard,
 } from "./authorization/controller.js";
@@ -76,6 +77,7 @@ class HealthController {
     HealthController,
     AuthController,
     ProjectAuthorizationController,
+    AuditController,
   ],
   providers: [
     Dependencies,

@@ -9,7 +9,7 @@ import {
 } from "@nestjs/common";
 import { Redis } from "ioredis";
 import { SessionRegistry } from "./session-registry.js";
-import { dependencyUrl, secretValue } from "@opsentis/config";
+import { dependencyUrl, secretValue, log } from "@opsentis/config";
 import {
   beginLogin,
   exchangeCode,
@@ -169,8 +169,10 @@ export class AuthController {
         cookie("oidc", "", 0),
         cookie("session", session, ttl),
       ]);
+      log("authentication_succeeded", "api");
       res.status(200).json({ authenticated: true });
     } catch {
+      log("authentication_rejected", "api");
       res.status(401).json({ error: "Authentication failed" });
     }
   }
@@ -262,6 +264,7 @@ export class AuthController {
         const { sessions, incomplete } = await this.store
           .registry()
           .revokeAll(key);
+        log("session_revoked", "api");
         res.setHeader("Set-Cookie", cookie("session", "", 0));
         const results = await Promise.allSettled(
           sessions.map((s) => revokeProviderSession(config, s)),

@@ -5,6 +5,8 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
 jobs:
   quality:
     runs-on: ubuntu-24.04
@@ -48,6 +50,7 @@ jobs:
           sh tests/db/operational-ci.sh
           sh tests/db/transactions-ci.sh
           sh tests/db/rbac-ci.sh
+          sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
           curl --fail http://127.0.0.1:3001/health/ready
