@@ -40,7 +40,7 @@ function readCookie(req: Request, name: string) {
     .map((x) => x.trim())
     .filter((x) => x.startsWith("__Host-" + name + "="));
   if (matches.length !== 1) return undefined;
-  const value = matches[0]!.split("=")[1];
+  const value = matches[0]!.slice(("__Host-" + name + "=").length);
   return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
 }
 @Injectable()

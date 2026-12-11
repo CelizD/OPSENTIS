@@ -25,9 +25,13 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Security static analysis
+        run: sh scripts/security/sast.sh
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - run: pnpm audit --audit-level high
+      - name: Verify SHA256 manifest
+        run: sha256sum -c SHA256SUMS --quiet
       - name: Secret checks
         run: |
           if git grep -I -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}' -- ':!*.yml'; then exit 1; fi
@@ -53,6 +57,7 @@ jobs:
           sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
+          sh tests/auth/security-dast.sh
           curl --fail http://127.0.0.1:3001/health/ready
           curl --fail http://127.0.0.1:3000/overview
           docker compose exec -T db psql -U opsentis -d opsentis -c "CREATE TABLE IF NOT EXISTS sandbox_persistence (id integer PRIMARY KEY); INSERT INTO sandbox_persistence VALUES (1) ON CONFLICT DO NOTHING;"

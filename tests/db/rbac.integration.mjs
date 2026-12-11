@@ -87,6 +87,14 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
         .status,
       401,
     );
+    assert.equal(
+      (await get(a, p, { Cookie: owner.Cookie + "=invalid" })).status,
+      401,
+    );
+    assert.equal(
+      (await get(a, p, { Cookie: owner.Cookie + "; " + owner.Cookie })).status,
+      401,
+    );
     assert.equal((await get(a, p, reader)).status, 200);
     assert.equal((await get(a, p2, reader)).status, 403);
     assert.equal((await get(b, p, reader)).status, 403);
