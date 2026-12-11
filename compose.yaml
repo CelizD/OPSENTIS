@@ -85,6 +85,9 @@ services:
       retries: 10
   web:
     build: .
+    environment:
+      CMDB_API_INTERNAL_URL: http://api:3001
+      CMDB_PUBLIC_ORIGIN: ${CMDB_PUBLIC_ORIGIN:-https://app.example}
     working_dir: /app/apps/web
     command:
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]

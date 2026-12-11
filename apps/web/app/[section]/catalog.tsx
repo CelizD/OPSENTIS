@@ -1,0 +1,124 @@
+"use client";
+import { useState } from "react";
+
+type Row = Record<string, unknown>;
+type Inventory = Record<
+  "projects" | "environments" | "services" | "dependencies",
+  Row[]
+>;
+
+export default function Catalog() {
+  const [tenant, setTenant] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<Inventory>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [command, setCommand] = useState(
+    '{"kind":"project","action":"create","slug":"example","name":"Example","ownerId":null,"labels":[]}',
+  );
+  async function request(method: "GET" | "POST", next = page) {
+    setBusy(true);
+    setError("");
+    setData(undefined);
+    try {
+      const url = "/api/cmdb/" + encodeURIComponent(tenant);
+      if (method === "POST") {
+        const response = await fetch(url, {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(JSON.parse(command)),
+        });
+        if (!response.ok)
+          throw new Error("Operación rechazada (" + response.status + ")");
+      }
+      const response = await fetch(url + "?page=" + next, {
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw new Error("Consulta no disponible (" + response.status + ")");
+      setData(await response.json());
+      setPage(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error de catálogo");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Inventario CMDB</h2>
+      <p>
+        Requiere sesión de propietario de organización. No introduzcas
+        credenciales ni secretos.
+      </p>
+      <label>
+        Organización (UUID){" "}
+        <input
+          disabled={busy}
+          value={tenant}
+          onChange={(e) => {
+            setTenant(e.target.value);
+            setData(undefined);
+            setPage(1);
+          }}
+        />
+      </label>
+      <button disabled={busy || !tenant} onClick={() => void request("GET", 1)}>
+        Consultar
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {data && (
+        <>
+          <p>Página {page}</p>
+          <button
+            disabled={busy || page <= 1}
+            onClick={() => void request("GET", page - 1)}
+          >
+            Anterior
+          </button>
+          <button
+            disabled={
+              busy ||
+              !Object.values(data).some(
+                (rows) => Array.isArray(rows) && rows.length === 100,
+              )
+            }
+            onClick={() => void request("GET", page + 1)}
+          >
+            Siguiente
+          </button>
+          {(
+            ["projects", "environments", "services", "dependencies"] as const
+          ).map((kind) => (
+            <article key={kind}>
+              <h3>{kind}</h3>
+              {data[kind].length === 0 ? (
+                <p>Sin registros en esta página</p>
+              ) : (
+                <ul>
+                  {data[kind].map((row, index) => (
+                    <li key={String(row.id ?? index)}>
+                      <pre>{JSON.stringify(row, null, 2)}</pre>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          ))}
+        </>
+      )}
+      <h3>Administrar catálogo</h3>
+      <label>
+        Comando JSON (create, update, archive)
+        <textarea
+          rows={8}
+          value={command}
+          onChange={(e) => setCommand(e.target.value)}
+        />
+      </label>
+      <button disabled={busy || !tenant} onClick={() => void request("POST")}>
+        Aplicar cambio
+      </button>
+    </section>
+  );
+}

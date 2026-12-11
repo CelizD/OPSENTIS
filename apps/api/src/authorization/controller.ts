@@ -32,6 +32,7 @@ import {
 } from "./policy.js";
 
 import { ProtectedRoute } from "./metadata.js";
+import { mutateInventory } from "./inventory.js";
 type AuthRequest = {
   headers: { cookie?: string; authorization?: string; origin?: string };
   params?: { tenant: string; project: string };
@@ -149,7 +150,7 @@ export class AuthorizationService implements OnApplicationShutdown {
           }
           if (update) {
             const changed = await c.query(
-              "UPDATE opsentis.projects SET name=$3,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$4 RETURNING id,slug,name,version",
+              "UPDATE opsentis.projects SET name=$3,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL AND version=$4 RETURNING id,slug,name,version",
               [tenant, project, update.name, update.version],
             );
             if (!changed.rows[0]) throw new ConflictException();
@@ -157,7 +158,7 @@ export class AuthorizationService implements OnApplicationShutdown {
             return { data: changed.rows[0] };
           }
           const result = await c.query(
-            "SELECT id,slug,name,version FROM opsentis.projects WHERE tenant_id=$1 AND id=$2",
+            "SELECT id,slug,name,version FROM opsentis.projects WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL",
             [tenant, project],
           );
           if (!result.rows[0]) throw new NotFoundException();
@@ -179,10 +180,24 @@ export class AuthorizationService implements OnApplicationShutdown {
       throw new ServiceUnavailableException();
     }
   }
-  async inventory(req: AuthRequest, tenant: string) {
+  async inventory(req: AuthRequest, tenant: string, command?: unknown) {
     if (!uuid(tenant)) throw new NotFoundException();
+    tenant = tenant.toLowerCase();
     if (req.headers.authorization) throw new ForbiddenException();
-    if (Object.keys(req.query).length) throw new BadRequestException();
+    const page = req.query.page ?? "1";
+    if (
+      Object.keys(req.query).some((key) => key !== "page") ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,3}$/.test(page)
+    )
+      throw new BadRequestException();
+    const offset = (Number(page) - 1) * 100;
+    if (
+      command !== undefined &&
+      (!this.auth.config ||
+        req.headers.origin !== new URL(this.auth.config.redirectUri).origin)
+    )
+      throw new ForbiddenException();
     let identity;
     try {
       identity = await this.auth.identity(req);
@@ -200,21 +215,29 @@ export class AuthorizationService implements OnApplicationShutdown {
       );
       if (!allows(roles.rows, "catalog:inventory", null))
         throw new ForbiddenException();
+      if (command !== undefined) {
+        const result = await mutateInventory(c, tenant, command);
+        await c.query(
+          "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,'catalog.changed',$3,$4)",
+          [tenant, roles.rows[0]!.member_id, result.id, randomUUID()],
+        );
+        return result;
+      }
       const projects = await c.query(
-        "SELECT id,slug,name,owner_id,labels,version FROM opsentis.projects WHERE tenant_id=$1 AND archived_at IS NULL ORDER BY id LIMIT 100",
-        [tenant],
+        "SELECT id,slug,name,owner_id,labels,version FROM opsentis.projects WHERE tenant_id=$1 AND archived_at IS NULL ORDER BY id LIMIT 100 OFFSET $2",
+        [tenant, offset],
       );
       const environments = await c.query(
-        "SELECT e.id,e.project_id,e.slug,e.owner_id,e.labels,e.version FROM opsentis.environments e JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE e.tenant_id=$1 AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY e.id LIMIT 100",
-        [tenant],
+        "SELECT e.id,e.project_id,e.slug,e.owner_id,e.labels,e.version FROM opsentis.environments e JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE e.tenant_id=$1 AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY e.id LIMIT 100 OFFSET $2",
+        [tenant, offset],
       );
       const services = await c.query(
-        "SELECT s.id,s.project_id,s.environment_id,s.slug,s.name,s.owner_id,s.labels,s.version FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY s.id LIMIT 100",
-        [tenant],
+        "SELECT s.id,s.project_id,s.environment_id,s.slug,s.name,s.owner_id,s.labels,s.version FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY s.id LIMIT 100 OFFSET $2",
+        [tenant, offset],
       );
       const dependencies = await c.query(
-        "SELECT project_id,source_id,target_id FROM opsentis.service_dependencies WHERE tenant_id=$1 AND source_id=ANY($2::uuid[]) AND target_id=ANY($2::uuid[]) ORDER BY source_id,target_id LIMIT 100",
-        [tenant, services.rows.map((row) => row.id)],
+        "SELECT project_id,source_id,target_id FROM opsentis.service_dependencies WHERE tenant_id=$1 AND source_id IN (SELECT s.id FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL) AND target_id IN (SELECT s.id FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL) ORDER BY source_id,target_id LIMIT 100 OFFSET $2",
+        [tenant, offset],
       );
       return {
         projects: projects.rows,
@@ -222,6 +245,7 @@ export class AuthorizationService implements OnApplicationShutdown {
         services: services.rows,
         dependencies: dependencies.rows,
         limit: 100,
+        page: Number(page),
       };
     });
   }
@@ -439,10 +463,22 @@ export class AuditController {
 
 @Controller("api/v1/organizations/:tenant/cmdb")
 export class InventoryController {
+  constructor(private readonly authorization: AuthorizationService) {}
   @Get()
   @ProtectedRoute("catalog:inventory")
   @Header("Cache-Control", "no-store")
   inventory(@Req() req: AuthRequest) {
     return req.authorizedProject;
+  }
+  @Post()
+  @ProtectedRoute("catalog:inventory")
+  @Header("Cache-Control", "no-store")
+  mutate(
+    @Req() req: AuthRequest,
+    @Param("tenant") tenant: string,
+    @Body() body: unknown,
+  ) {
+    if (body === undefined) throw new BadRequestException();
+    return this.authorization.inventory(req, tenant, body);
   }
 }

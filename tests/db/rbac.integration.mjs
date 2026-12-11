@@ -104,6 +104,131 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal((await get(a, p2, service)).status, 403);
     assert.equal((await get(b, p, service)).status, 401);
     assert.equal((await get(a, p, { ...service, ...owner })).status, 401);
+    const cmdb = (tenant, headers, body) =>
+      fetch(root + tenant + "/cmdb", {
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://app.example",
+          ...headers,
+        },
+        ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      });
+    assert.equal((await cmdb(a, owner)).status, 200);
+    assert.equal((await cmdb(b, owner)).status, 403);
+    assert.equal((await cmdb(a, reader)).status, 403);
+    assert.equal((await cmdb(a, service)).status, 403);
+    const create = {
+      kind: "project",
+      action: "create",
+      slug: "cmdb-test",
+      name: "CMDB test",
+      ownerId: null,
+      labels: ["test"],
+    };
+    assert.equal((await cmdb(a, reader, create)).status, 403);
+    assert.equal(
+      (await cmdb(a, { ...owner, Origin: "https://evil.example" }, create))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await cmdb(a, owner, { ...create, secret: "invalid" })).status,
+      400,
+    );
+    const created = await cmdb(a, owner, create);
+    assert.equal(created.status, 201);
+    const record = await created.json();
+    assert.equal((await cmdb(a, owner, create)).status, 409);
+    const createChild = async (body) => {
+      const response = await cmdb(a, owner, body);
+      assert.equal(response.status, 201);
+      return response.json();
+    };
+    const env = await createChild({
+      kind: "environment",
+      action: "create",
+      slug: "sandbox",
+      projectId: record.id,
+      ownerId: null,
+      labels: [],
+    });
+    const serviceBody = {
+      kind: "service",
+      action: "create",
+      projectId: record.id,
+      environmentId: env.id,
+      ownerId: null,
+      labels: [],
+    };
+    const firstService = await createChild({
+      ...serviceBody,
+      slug: "cmdb-api",
+      name: "API",
+    });
+    const secondService = await createChild({
+      ...serviceBody,
+      slug: "cmdb-db",
+      name: "DB",
+    });
+    const edge = {
+      kind: "dependency",
+      action: "create",
+      projectId: record.id,
+      sourceId: firstService.id,
+      targetId: secondService.id,
+    };
+    const edges = await Promise.all([
+      cmdb(a, owner, edge),
+      cmdb(a, owner, {
+        ...edge,
+        sourceId: secondService.id,
+        targetId: firstService.id,
+      }),
+    ]);
+    assert.deepEqual(edges.map((r) => r.status).sort(), [201, 400]);
+    const update = {
+      kind: "project",
+      action: "update",
+      id: record.id,
+      version: record.version,
+      name: "Updated",
+      ownerId: null,
+      labels: [],
+    };
+    const concurrent = await Promise.all([
+      cmdb(a, owner, update),
+      cmdb(a, owner, update),
+    ]);
+    assert.deepEqual(concurrent.map((r) => r.status).sort(), [201, 409]);
+    assert.equal(
+      (
+        await cmdb(a, owner, {
+          kind: "project",
+          action: "archive",
+          id: record.id,
+          version: record.version + 1,
+        })
+      ).status,
+      201,
+    );
+    assert.equal((await get(a, record.id, owner)).status, 404);
+    const inventory = await (await cmdb(a, owner)).json();
+    assert.ok(!inventory.projects.some((row) => row.id === record.id));
+    assert.ok(!inventory.environments.some((row) => row.id === env.id));
+    assert.ok(!inventory.services.some((row) => row.id === firstService.id));
+    assert.ok(
+      !inventory.dependencies.some((row) => row.project_id === record.id),
+    );
+    assert.equal(
+      (
+        await cmdb(a, owner, {
+          ...serviceBody,
+          slug: "archived",
+          name: "Archived",
+        })
+      ).status,
+      409,
+    );
     const version = (await (await get(a, p, owner)).json()).version;
     const body = { name: "RBAC owner update", version };
     assert.equal((await patch(a, p, reader, body)).status, 403);

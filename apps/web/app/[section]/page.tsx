@@ -1,4 +1,5 @@
 import { routes } from "@opsentis/contracts";
+import Catalog from "./catalog";
 import { notFound } from "next/navigation";
 const projects = ["QSS", "TAVORA", "VINCLEA", "BARBETHEUS", "AULENTIS", "KERN"];
 export default async function Section({
@@ -40,6 +41,8 @@ export default async function Section({
             ))}
           </div>
         </>
+      ) : section === "projects" ? (
+        <Catalog />
       ) : (
         <article>
           <h2>Módulo planificado</h2>
