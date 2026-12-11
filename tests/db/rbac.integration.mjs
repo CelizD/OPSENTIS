@@ -221,6 +221,59 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     });
     assert.equal(tested.state, "tested");
     assert.equal(tested.health, "unknown");
+    const syncCommand = {
+      kind: "sync",
+      action: "page",
+      id: draft.id,
+      version: tested.version,
+      revision: 0,
+    };
+    assert.equal((await cmdb(b, owner, syncCommand)).status, 403);
+    assert.equal((await cmdb(a, reader, syncCommand)).status, 403);
+    const firstPage = await createChild(syncCommand);
+    assert.equal(firstPage.cursor, "page-2");
+    assert.equal(firstPage.last_success, null);
+    assert.equal((await cmdb(a, owner, syncCommand)).status, 409);
+    const snapshot = async () =>
+      (await (await cmdb(a, owner)).json()).sync.find(
+        (row) => row.id === draft.id,
+      );
+    assert.equal((await snapshot()).resources, 0);
+    const disconnected = await createChild({
+      ...syncCommand,
+      revision: firstPage.revision,
+      scenario: "offline",
+    });
+    assert.equal(disconnected.failure_code, "disconnected");
+    assert.equal(disconnected.cursor, "page-2");
+    const complete = await createChild({
+      ...syncCommand,
+      revision: disconnected.revision,
+    });
+    assert.equal(complete.cursor, null);
+    assert.ok(complete.last_success);
+    assert.equal((await snapshot()).resources, 2);
+    const nextPage = await createChild({
+      ...syncCommand,
+      revision: complete.revision,
+    });
+    const broken = await createChild({
+      ...syncCommand,
+      revision: nextPage.revision,
+      scenario: "500",
+    });
+    assert.equal((await snapshot()).resources, 2);
+    const secondComplete = await createChild({
+      ...syncCommand,
+      revision: broken.revision,
+    });
+    const removed = await createChild({
+      ...syncCommand,
+      revision: secondComplete.revision,
+      scenario: "removed",
+    });
+    assert.equal(removed.cursor, null);
+    assert.equal((await snapshot()).resources, 1);
     const modified = await createChild({
       ...onboarding,
       action: "modify",

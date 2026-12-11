@@ -221,7 +221,15 @@ export function sandboxConnector(options: ConnectorOptions = {}): Connector {
 export function createSimulatedConnector(
   scenario: () => Scenario = () => "ok",
   options: ConnectorOptions = {},
+  inventory: "full" | "project-only" = "full",
 ): Connector {
-  return create("simulated", fixtureAdapter(scenario, fixtures), options);
+  return create(
+    "simulated",
+    fixtureAdapter(
+      scenario,
+      inventory === "project-only" ? fixtures.slice(0, 1) : fixtures,
+    ),
+    options,
+  );
 }
 export const simulatedConnector = createSimulatedConnector();

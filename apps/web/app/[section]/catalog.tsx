@@ -8,6 +8,15 @@ type Inventory = Record<
   "projects" | "environments" | "services" | "dependencies",
   Row[]
 > & {
+  sync?: {
+    id: string;
+    version: number;
+    revision: number;
+    cursor: string | null;
+    last_success: string | null;
+    failure_code: string | null;
+    resources: number;
+  }[];
   onboarding: {
     id: string;
     project_id: string;
@@ -108,6 +117,41 @@ export default function Catalog() {
                   }
                 >
                   Importar {template.name}
+                </button>
+              </article>
+            ))}
+          </section>
+          <section>
+            <h3>Sincronización sandbox</h3>
+            {(data.sync ?? []).map((row) => (
+              <article key={row.id}>
+                <p>
+                  Conexión {row.id} · Recursos publicados: {row.resources}{" "}
+                  (simulados)
+                </p>
+                <p>
+                  Última sincronización completa:{" "}
+                  {row.last_success ?? "Sin datos"}
+                </p>
+                <p>
+                  {row.failure_code ??
+                    (row.cursor
+                      ? "Paginación pendiente"
+                      : "Listo para snapshot")}
+                </p>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void request("POST", page, {
+                      kind: "sync",
+                      action: "page",
+                      id: row.id,
+                      version: row.version,
+                      revision: row.revision,
+                    })
+                  }
+                >
+                  Sincronizar siguiente página
                 </button>
               </article>
             ))}
