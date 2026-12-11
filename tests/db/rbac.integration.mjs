@@ -130,6 +130,23 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal((await approve(secondOwner)).status, 201);
     assert.equal((await patch(a, p, reader, elevated)).status, 200);
     assert.equal((await patch(a, p2, reader, elevated)).status, 403);
+    const auditor = await session("auditor-fixture");
+    const audit = (tenant, headers, limit = "100") =>
+      fetch(root + tenant + "/audit/export?limit=" + limit, { headers });
+    assert.equal((await audit(a, owner)).status, 403);
+    assert.equal((await audit(a, service)).status, 403);
+    assert.equal((await audit(b, auditor)).status, 403);
+    assert.equal((await audit(a, auditor, "101")).status, 400);
+    const response = await audit(a, auditor);
+    assert.equal(response.status, 200);
+    const exported = await response.json();
+    assert.ok(exported.events.some((e) => e.action === "project.updated"));
+    assert.ok(exported.events.some((e) => e.action === "emergency.approved"));
+    assert.ok(exported.events.some((e) => e.actor_kind === "service"));
+    assert.ok(exported.events.some((e) => e.event_result === "denied"));
+    assert.ok(exported.events.every((e) => e.integrity_ok));
+    assert.ok(!JSON.stringify(exported).includes("synthetic-fixture"));
+    assert.ok(!JSON.stringify(exported).includes(process.env.RBAC_TOKEN));
     // Real Redis: one claimant wins, global revocation prevents stale refresh and login.
     const registry = store.registry();
     const synthetic = {

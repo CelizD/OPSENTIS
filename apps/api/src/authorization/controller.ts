@@ -19,9 +19,9 @@ import {
   type ExecutionContext,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createPool, withTenantTransaction } from "@opsentis/db";
-import { dependencyUrl } from "@opsentis/config";
+import { dependencyUrl, log } from "@opsentis/config";
 import { AuthStore } from "../auth/controller.js";
 import {
   allows,
@@ -79,62 +79,95 @@ export class AuthorizationService implements OnApplicationShutdown {
       }
     }
     try {
-      return await withTenantTransaction(this.pool, tenant, async (c) => {
-        let permitted = false;
-        if (digest) {
-          const account = await c.query<{ id: string; project_id: string }>(
-            "SELECT id,project_id FROM opsentis.service_accounts WHERE tenant_id=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now()",
-            [tenant, digest],
-          );
-          if (!account.rows[0]) throw new UnauthorizedException();
-          const scopes = await c.query<{ scope: string }>(
-            "SELECT scope FROM opsentis.service_scopes WHERE tenant_id=$1 AND account_id=$2",
-            [tenant, account.rows[0].id],
-          );
-          permitted = serviceAllows(
-            scopes.rows.map((s) => s.scope),
-            permission,
-            account.rows[0].project_id,
-            project,
-          );
-        } else {
-          const rows = await c.query<{
-            role: string;
-            project_id: string | null;
-          }>(
-            "SELECT r.role,r.project_id FROM opsentis.memberships m JOIN opsentis.role_assignments r ON r.tenant_id=m.tenant_id AND r.membership_id=m.id WHERE m.tenant_id=$1 AND m.issuer=$2 AND m.subject=$3",
-            [tenant, identity!.issuer, identity!.subject],
-          );
-          permitted = allows(rows.rows, permission, project);
-          if (
-            !permitted &&
-            permission === "catalog:write" &&
-            identity!.authTime !== undefined &&
-            identity!.authTime >= Math.floor(Date.now() / 1000) - 300
-          ) {
-            const eligible = await c.query(
-              "SELECT 1 FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id AND m.id=r.requester_id WHERE r.tenant_id=$1 AND r.project_id=$2 AND m.issuer=$3 AND m.subject=$4 AND r.revoked_at IS NULL AND r.expires_at>now() AND (SELECT count(DISTINCT a.approver_id) FROM opsentis.emergency_approvals a JOIN opsentis.role_assignments ra ON ra.tenant_id=a.tenant_id AND ra.membership_id=a.approver_id AND ra.role='owner' AND ra.project_id IS NULL WHERE a.tenant_id=r.tenant_id AND a.request_id=r.id AND a.approver_id<>r.requester_id)>=2",
-              [tenant, project, identity!.issuer, identity!.subject],
+      const operation = await withTenantTransaction(
+        this.pool,
+        tenant,
+        async (c) => {
+          let permitted = false;
+          let memberId: string | null = null;
+          let serviceId: string | null = null;
+          if (digest) {
+            const account = await c.query<{ id: string; project_id: string }>(
+              "SELECT id,project_id FROM opsentis.service_accounts WHERE tenant_id=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now()",
+              [tenant, digest],
             );
-            permitted = !!eligible.rowCount;
+            if (!account.rows[0]) throw new UnauthorizedException();
+            serviceId = account.rows[0].id;
+            const scopes = await c.query<{ scope: string }>(
+              "SELECT scope FROM opsentis.service_scopes WHERE tenant_id=$1 AND account_id=$2",
+              [tenant, account.rows[0].id],
+            );
+            permitted = serviceAllows(
+              scopes.rows.map((s) => s.scope),
+              permission,
+              account.rows[0].project_id,
+              project,
+            );
+          } else {
+            const rows = await c.query<{
+              role: string;
+              member_id: string;
+              project_id: string | null;
+            }>(
+              "SELECT m.id AS member_id,r.role,r.project_id FROM opsentis.memberships m JOIN opsentis.role_assignments r ON r.tenant_id=m.tenant_id AND r.membership_id=m.id WHERE m.tenant_id=$1 AND m.issuer=$2 AND m.subject=$3",
+              [tenant, identity!.issuer, identity!.subject],
+            );
+            memberId = rows.rows[0]?.member_id ?? null;
+            permitted = allows(rows.rows, permission, project);
+            if (
+              !permitted &&
+              permission === "catalog:write" &&
+              identity!.authTime !== undefined &&
+              identity!.authTime >= Math.floor(Date.now() / 1000) - 300
+            ) {
+              const eligible = await c.query(
+                "SELECT 1 FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id AND m.id=r.requester_id WHERE r.tenant_id=$1 AND r.project_id=$2 AND m.issuer=$3 AND m.subject=$4 AND r.revoked_at IS NULL AND r.expires_at>now() AND (SELECT count(DISTINCT a.approver_id) FROM opsentis.emergency_approvals a JOIN opsentis.role_assignments ra ON ra.tenant_id=a.tenant_id AND ra.membership_id=a.approver_id AND ra.role='owner' AND ra.project_id IS NULL WHERE a.tenant_id=r.tenant_id AND a.request_id=r.id AND a.approver_id<>r.requester_id)>=2",
+                [tenant, project, identity!.issuer, identity!.subject],
+              );
+              permitted = !!eligible.rowCount;
+            }
           }
-        }
-        if (!permitted) throw new ForbiddenException();
-        if (update) {
-          const changed = await c.query(
-            "UPDATE opsentis.projects SET name=$3,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$4 RETURNING id,slug,name,version",
-            [tenant, project, update.name, update.version],
+          const record = async (action: string, result: string) => {
+            if (!memberId && !serviceId) return;
+            await c.query(
+              "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,service_account_id,action,resource_id,correlation_id,event_result) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+              [
+                tenant,
+                memberId ? "member" : "service",
+                memberId,
+                serviceId,
+                action,
+                project,
+                randomUUID(),
+                result,
+              ],
+            );
+          };
+          if (!permitted) {
+            await record("authorization.denied", "denied");
+            return { denied: true as const };
+          }
+          if (update) {
+            const changed = await c.query(
+              "UPDATE opsentis.projects SET name=$3,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$4 RETURNING id,slug,name,version",
+              [tenant, project, update.name, update.version],
+            );
+            if (!changed.rows[0]) throw new ConflictException();
+            await record("project.updated", "success");
+            return { data: changed.rows[0] };
+          }
+          const result = await c.query(
+            "SELECT id,slug,name,version FROM opsentis.projects WHERE tenant_id=$1 AND id=$2",
+            [tenant, project],
           );
-          if (!changed.rows[0]) throw new ConflictException();
-          return changed.rows[0];
-        }
-        const result = await c.query(
-          "SELECT id,slug,name,version FROM opsentis.projects WHERE tenant_id=$1 AND id=$2",
-          [tenant, project],
-        );
-        if (!result.rows[0]) throw new NotFoundException();
-        return result.rows[0];
-      });
+          if (!result.rows[0]) throw new NotFoundException();
+          if (permission === "catalog:read")
+            await record("project.read", "success");
+          return { data: result.rows[0] };
+        },
+      );
+      if ("denied" in operation) throw new ForbiddenException();
+      return operation.data;
     } catch (e) {
       if (
         e instanceof ForbiddenException ||
@@ -145,6 +178,51 @@ export class AuthorizationService implements OnApplicationShutdown {
         throw e;
       throw new ServiceUnavailableException();
     }
+  }
+  async exportAudit(req: AuthRequest, tenant: string) {
+    if (!uuid(tenant)) throw new NotFoundException();
+    if (req.headers.authorization) throw new ForbiddenException();
+    const raw = req.query.limit ?? "100";
+    if (
+      typeof raw !== "string" ||
+      !/^\d{1,3}$/.test(raw) ||
+      Number(raw) < 1 ||
+      Number(raw) > 100 ||
+      Object.keys(req.query).some((k) => k !== "limit")
+    )
+      throw new BadRequestException();
+    let identity;
+    try {
+      identity = await this.auth.identity(req);
+    } catch {
+      throw new UnauthorizedException();
+    }
+    return withTenantTransaction(this.pool, tenant, async (c) => {
+      const roles = await c.query<{
+        role: string;
+        project_id: string | null;
+        member_id: string;
+      }>(
+        "SELECT m.id AS member_id,r.role,r.project_id FROM opsentis.memberships m JOIN opsentis.role_assignments r ON r.tenant_id=m.tenant_id AND r.membership_id=m.id WHERE m.tenant_id=$1 AND m.issuer=$2 AND m.subject=$3",
+        [tenant, identity.issuer, identity.subject],
+      );
+      if (!allows(roles.rows, "audit:read", null))
+        throw new ForbiddenException();
+      await c.query(
+        "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,'audit.export',$1,$3)",
+        [tenant, roles.rows[0]!.member_id, randomUUID()],
+      );
+      const records = await c.query(
+        "SELECT id,occurred_at,actor_kind,membership_id,service_account_id,action,resource_id,correlation_id,event_result,integrity_digest=opsentis.audit_digest(to_jsonb(audit_events)) AS integrity_ok FROM opsentis.audit_events WHERE tenant_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT $2",
+        [tenant, Number(raw) + 1],
+      );
+      if (records.rows.some((r) => !r.integrity_ok))
+        throw new ServiceUnavailableException("Audit integrity failed");
+      return {
+        events: records.rows.slice(0, Number(raw)),
+        truncated: records.rows.length > Number(raw),
+      };
+    });
   }
   async approve(
     req: AuthRequest,
@@ -173,10 +251,14 @@ export class AuthorizationService implements OnApplicationShutdown {
       throw new ForbiddenException();
     return withTenantTransaction(this.pool, tenant, async (c) => {
       const result = await c.query(
-        "INSERT INTO opsentis.emergency_approvals(tenant_id,request_id,approver_id) SELECT r.tenant_id,r.id,m.id FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id JOIN opsentis.role_assignments ra ON ra.tenant_id=m.tenant_id AND ra.membership_id=m.id AND ra.role='owner' AND ra.project_id IS NULL WHERE r.tenant_id=$1 AND r.project_id=$2 AND r.id=$3 AND r.requester_id<>m.id AND r.revoked_at IS NULL AND r.expires_at>now() AND m.issuer=$4 AND m.subject=$5 ON CONFLICT DO NOTHING RETURNING request_id",
+        "INSERT INTO opsentis.emergency_approvals(tenant_id,request_id,approver_id) SELECT r.tenant_id,r.id,m.id FROM opsentis.emergency_requests r JOIN opsentis.memberships m ON m.tenant_id=r.tenant_id JOIN opsentis.role_assignments ra ON ra.tenant_id=m.tenant_id AND ra.membership_id=m.id AND ra.role='owner' AND ra.project_id IS NULL WHERE r.tenant_id=$1 AND r.project_id=$2 AND r.id=$3 AND r.requester_id<>m.id AND r.revoked_at IS NULL AND r.expires_at>now() AND m.issuer=$4 AND m.subject=$5 ON CONFLICT DO NOTHING RETURNING request_id,approver_id",
         [tenant, project, requestId, identity.issuer, identity.subject],
       );
       if (!result.rowCount) throw new ForbiddenException();
+      await c.query(
+        "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,'emergency.approved',$3,$4)",
+        [tenant, result.rows[0].approver_id, requestId, randomUUID()],
+      );
       return { approved: true };
     });
   }
@@ -193,13 +275,25 @@ export class RouteGuard implements CanActivate {
     if (!permissions.includes(kind as Permission)) return false;
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     if (!req.params) return false;
-    req.authorizedProject = await this.authorization.project(
-      req,
-      req.params.tenant,
-      req.params.project,
-      kind as Permission,
-    );
-    return true;
+    try {
+      if (kind === "audit:read") {
+        req.authorizedProject = await this.authorization.exportAudit(
+          req,
+          req.params.tenant,
+        );
+        return true;
+      }
+      req.authorizedProject = await this.authorization.project(
+        req,
+        req.params.tenant,
+        req.params.project,
+        kind as Permission,
+      );
+      return true;
+    } catch (error) {
+      log("authorization_rejected", "api");
+      throw error;
+    }
   }
 }
 @Controller("api/v1/organizations/:tenant/projects")
@@ -247,5 +341,16 @@ export class ProjectAuthorizationController {
       name: value.name.trim(),
       version: Number(value.version),
     });
+  }
+}
+
+@Controller("api/v1/organizations/:tenant/audit")
+export class AuditController {
+  @Get("export")
+  @ProtectedRoute("audit:read")
+  @Header("Cache-Control", "no-store")
+  @Header("Content-Disposition", 'attachment; filename="audit.json"')
+  export(@Req() req: AuthRequest) {
+    return req.authorizedProject;
   }
 }
