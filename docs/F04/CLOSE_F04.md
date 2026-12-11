@@ -54,3 +54,14 @@ El owner seleccionó GitHub. Se prepara un piloto público de metadatos del
 propio OPSENTIS, aislado del API multi-tenant y sin token. Consultar
 [GITHUB_PILOT.md](GITHUB_PILOT.md). No sustituye los criterios de revocación
 remota, sincronización automatizada ni auditoría de egreso de infraestructura.
+
+## Evidencia posterior y decisión de cierre
+
+CI #48 aprobado en ccfc2786614f611a3bda87ff7f6131f884d14238
+([ejecución 48793948136](https://github.com/CelizD/OPSENTIS/actions/runs/48793948136)).
+PR #16 fusionado a main en bada8b4faec70653eae40e4a9e91f27c58077055.
+R04-04 queda acreditado para ese SHA. R04-01 se reduce: existe piloto
+público real; queda pendiente instalación dedicada y prueba autenticada.
+R04-02: workflow de consulta pública programada candidato; reconciliación
+multi-tenant automática no acreditada. R04-03 sigue abierto.
+Se mantiene acta parcial, sin firma de cierre integral.
