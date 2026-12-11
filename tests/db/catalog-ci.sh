@@ -18,9 +18,10 @@ db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 3
 docker compose run --rm --no-deps migrate sh /migrations/migrate.sh 004
 db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 4
 docker compose run --rm --no-deps migrate
-db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 9
+db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 10
 db -Atc "SELECT count(*) FROM sandbox_persistence WHERE id=1" | grep -x 1
 db < tests/db/catalog.sql
+db < tests/db/cmdb.sql
 # Real LOGIN, not SET ROLE. API is not a DDL owner or superuser.
 docker compose exec -T -e PGPASSWORD="$API_DB_PASSWORD" db psql -X -h 127.0.0.1 -U opsentis_api -d opsentis -Atc "SELECT current_user" | grep -x opsentis_api
 docker compose exec -T -e PGPASSWORD="$API_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_api -d opsentis -Atc "SELECT count(*) FROM opsentis.projects" | grep -x 0
@@ -29,4 +30,4 @@ docker compose exec -T db sh -c 'echo "-- tampered" >> /tmp/f02/migrations/001_c
 if docker compose exec -T -e PGUSER=opsentis -e PGDATABASE=opsentis db sh /tmp/f02/migrate.sh; then
   echo "Migration drift was accepted" >&2; exit 1
 fi
-db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 9
+db -Atc "SELECT count(*) FROM opsentis_migrations.applied" | grep -x 10
