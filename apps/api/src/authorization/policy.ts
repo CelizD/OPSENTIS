@@ -1,6 +1,7 @@
 export const permissions = [
   "org:admin",
   "catalog:read",
+  "catalog:inventory",
   "catalog:write",
   "integration:manage",
   "monitor:read",
@@ -15,7 +16,13 @@ export const permissions = [
 export type Permission = (typeof permissions)[number];
 // No implicit inheritance. Customer/wallboard/support/finance are denied until their resource-level policies exist.
 const matrix: Readonly<Record<string, readonly Permission[]>> = {
-  owner: ["org:admin", "catalog:read", "catalog:write", "integration:manage"],
+  owner: [
+    "org:admin",
+    "catalog:read",
+    "catalog:write",
+    "catalog:inventory",
+    "integration:manage",
+  ],
   noc: [
     "catalog:read",
     "monitor:read",

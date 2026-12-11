@@ -179,6 +179,52 @@ export class AuthorizationService implements OnApplicationShutdown {
       throw new ServiceUnavailableException();
     }
   }
+  async inventory(req: AuthRequest, tenant: string) {
+    if (!uuid(tenant)) throw new NotFoundException();
+    if (req.headers.authorization) throw new ForbiddenException();
+    if (Object.keys(req.query).length) throw new BadRequestException();
+    let identity;
+    try {
+      identity = await this.auth.identity(req);
+    } catch {
+      throw new UnauthorizedException();
+    }
+    return withTenantTransaction(this.pool, tenant, async (c) => {
+      const roles = await c.query<{
+        role: string;
+        project_id: string | null;
+        member_id: string;
+      }>(
+        "SELECT m.id AS member_id,r.role,r.project_id FROM opsentis.memberships m JOIN opsentis.role_assignments r ON r.tenant_id=m.tenant_id AND r.membership_id=m.id WHERE m.tenant_id=$1 AND m.issuer=$2 AND m.subject=$3",
+        [tenant, identity.issuer, identity.subject],
+      );
+      if (!allows(roles.rows, "catalog:inventory", null))
+        throw new ForbiddenException();
+      const projects = await c.query(
+        "SELECT id,slug,name,owner_id,labels,version FROM opsentis.projects WHERE tenant_id=$1 AND archived_at IS NULL ORDER BY id LIMIT 100",
+        [tenant],
+      );
+      const environments = await c.query(
+        "SELECT e.id,e.project_id,e.slug,e.owner_id,e.labels,e.version FROM opsentis.environments e JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE e.tenant_id=$1 AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY e.id LIMIT 100",
+        [tenant],
+      );
+      const services = await c.query(
+        "SELECT s.id,s.project_id,s.environment_id,s.slug,s.name,s.owner_id,s.labels,s.version FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY s.id LIMIT 100",
+        [tenant],
+      );
+      const dependencies = await c.query(
+        "SELECT project_id,source_id,target_id FROM opsentis.service_dependencies WHERE tenant_id=$1 AND source_id=ANY($2::uuid[]) AND target_id=ANY($2::uuid[]) ORDER BY source_id,target_id LIMIT 100",
+        [tenant, services.rows.map((row) => row.id)],
+      );
+      return {
+        projects: projects.rows,
+        environments: environments.rows,
+        services: services.rows,
+        dependencies: dependencies.rows,
+        limit: 100,
+      };
+    });
+  }
   async exportAudit(req: AuthRequest, tenant: string) {
     if (!uuid(tenant)) throw new NotFoundException();
     if (req.headers.authorization) throw new ForbiddenException();
@@ -305,6 +351,13 @@ export class RouteGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     if (!req.params) return false;
     try {
+      if (kind === "catalog:inventory") {
+        req.authorizedProject = await this.authorization.inventory(
+          req,
+          req.params.tenant,
+        );
+        return true;
+      }
       if (kind === "audit:read") {
         req.authorizedProject = await this.authorization.exportAudit(
           req,
@@ -380,6 +433,16 @@ export class AuditController {
   @Header("Cache-Control", "no-store")
   @Header("Content-Disposition", 'attachment; filename="audit.json"')
   export(@Req() req: AuthRequest) {
+    return req.authorizedProject;
+  }
+}
+
+@Controller("api/v1/organizations/:tenant/cmdb")
+export class InventoryController {
+  @Get()
+  @ProtectedRoute("catalog:inventory")
+  @Header("Cache-Control", "no-store")
+  inventory(@Req() req: AuthRequest) {
     return req.authorizedProject;
   }
 }
