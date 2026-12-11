@@ -117,6 +117,41 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal((await cmdb(b, owner)).status, 403);
     assert.equal((await cmdb(a, reader)).status, 403);
     assert.equal((await cmdb(a, service)).status, 403);
+    const template = { kind: "template", action: "import", templateKey: "qss" };
+    assert.equal((await cmdb(b, owner, template)).status, 403);
+    assert.equal((await cmdb(a, reader, template)).status, 403);
+    assert.equal((await cmdb(a, service, template)).status, 403);
+    assert.equal(
+      (await cmdb(a, owner, { ...template, templateKey: "unknown" })).status,
+      400,
+    );
+    assert.equal(
+      (await cmdb(a, owner, { ...template, url: "https://evil.example" }))
+        .status,
+      400,
+    );
+    const imported = await cmdb(a, owner, template);
+    assert.equal(imported.status, 201);
+    const importedProject = await imported.json();
+    assert.equal((await cmdb(a, owner, template)).status, 409);
+    const planned = await (await cmdb(a, owner)).json();
+    const importedRow = planned.projects.find(
+      (row) => row.id === importedProject.id,
+    );
+    assert.equal(importedRow.name, "QSS");
+    assert.equal(importedRow.owner_id, null);
+    assert.deepEqual(importedRow.labels, ["volantius-template", "unverified"]);
+    assert.ok(
+      !planned.environments.some(
+        (row) => row.project_id === importedProject.id,
+      ),
+    );
+    assert.ok(
+      !planned.services.some((row) => row.project_id === importedProject.id),
+    );
+    assert.ok(
+      !planned.onboarding.some((row) => row.project_id === importedProject.id),
+    );
     const create = {
       kind: "project",
       action: "create",
@@ -334,6 +369,13 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal(response.status, 200);
     const exported = await response.json();
     assert.ok(exported.events.some((e) => e.action === "project.updated"));
+    assert.ok(
+      exported.events.some(
+        (e) =>
+          e.action === "catalog.template_imported" &&
+          e.resource_id === importedProject.id,
+      ),
+    );
     for (const action of [
       "integration.create",
       "integration.test",

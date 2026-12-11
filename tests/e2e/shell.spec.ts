@@ -61,3 +61,27 @@ test("sandbox onboarding wizard reviews permissions before creating draft", asyn
       adapter: "sandbox",
     });
 });
+
+test("Volantius templates are planning data, not operational metrics", async ({
+  page,
+}) => {
+  await page.goto("/overview");
+  await expect(
+    page.getByRole("heading", {
+      name: "Plantillas de planificación (sin conexiones reales)",
+    }),
+  ).toBeVisible();
+  for (const name of [
+    "QSS",
+    "TAVORA",
+    "VINCLEA",
+    "BARBETHEUS",
+    "AULENTIS",
+    "KERN",
+  ])
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Desconocido · sin integrar · titularidad no verificada"),
+  ).toHaveCount(6);
+  await expect(page.getByText("Sin datos", { exact: true })).toHaveCount(2);
+});

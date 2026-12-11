@@ -21,3 +21,5 @@ export const routes = [
   "reports",
   "settings",
 ] as const;
+export { volantiusTemplates, findVolantiusTemplate } from "./volantius.js";
+export type { VolantiusTemplate } from "./volantius.js";

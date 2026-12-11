@@ -221,7 +221,9 @@ export class AuthorizationService implements OnApplicationShutdown {
         const action =
           payload.kind === "integration"
             ? "integration." + payload.action
-            : "catalog.changed";
+            : payload.kind === "template"
+              ? "catalog.template_imported"
+              : "catalog.changed";
         await c.query(
           "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,$3,$4,$5)",
           [tenant, roles.rows[0]!.member_id, action, result.id, randomUUID()],

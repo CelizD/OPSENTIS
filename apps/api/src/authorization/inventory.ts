@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { withTenantTransaction } from "@opsentis/db";
 import { mutateOnboarding } from "./onboarding.js";
+import { findVolantiusTemplate } from "@opsentis/contracts";
 import { uuid } from "./policy.js";
 
 type Client = Parameters<Parameters<typeof withTenantTransaction>[2]>[0];
@@ -9,6 +10,27 @@ export async function mutateInventory(c: Client, tenant: string, raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new BadRequestException();
   const b = raw as Record<string, unknown>;
+  if (b.kind === "template") {
+    const template = findVolantiusTemplate(b.templateKey);
+    if (
+      b.action !== "import" ||
+      !template ||
+      Object.keys(b).some(
+        (key) => !["kind", "action", "templateKey"].includes(key),
+      )
+    )
+      throw new BadRequestException();
+    // A deliberate owner action creates only a catalog project, not an integration.
+    // Existing projects are never overwritten or adopted by template import.
+    return mutateInventory(c, tenant, {
+      kind: "project",
+      action: "create",
+      slug: template.key,
+      name: template.name,
+      ownerId: null,
+      labels: ["volantius-template", "unverified"],
+    });
+  }
   if (b.kind === "integration") return mutateOnboarding(c, tenant, b);
   const {
     kind,
