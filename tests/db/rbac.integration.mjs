@@ -145,6 +145,18 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.ok(exported.events.some((e) => e.actor_kind === "service"));
     assert.ok(exported.events.some((e) => e.event_result === "denied"));
     assert.ok(exported.events.every((e) => e.integrity_ok));
+    const page = await (await audit(a, auditor, "2")).json();
+    assert.ok(page.nextCursor);
+    const next = await (
+      await fetch(
+        root + a + "/audit/export?limit=2&before=" + page.nextCursor,
+        { headers: auditor },
+      )
+    ).json();
+    assert.ok(next.events.length > 0);
+    assert.ok(
+      next.events.every((e) => !page.events.some((p) => p.id === e.id)),
+    );
     assert.ok(!JSON.stringify(exported).includes("synthetic-fixture"));
     assert.ok(!JSON.stringify(exported).includes(process.env.RBAC_TOKEN));
     // Real Redis: one claimant wins, global revocation prevents stale refresh and login.

@@ -188,9 +188,26 @@ export class AuthorizationService implements OnApplicationShutdown {
       !/^\d{1,3}$/.test(raw) ||
       Number(raw) < 1 ||
       Number(raw) > 100 ||
-      Object.keys(req.query).some((k) => k !== "limit")
+      Object.keys(req.query).some((k) => !["limit", "before"].includes(k))
     )
       throw new BadRequestException();
+    let before: string | null = null,
+      beforeId: string | null = null;
+    if (req.query.before !== undefined) {
+      const token = req.query.before;
+      if (typeof token !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(token))
+        throw new BadRequestException();
+      const parts = Buffer.from(token, "base64url").toString("utf8").split("|");
+      if (
+        parts.length !== 2 ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(parts[0]!) ||
+        !Number.isFinite(Date.parse(parts[0]!)) ||
+        !uuid(parts[1])
+      )
+        throw new BadRequestException();
+      before = parts[0]!;
+      beforeId = parts[1]!;
+    }
     let identity;
     try {
       identity = await this.auth.identity(req);
@@ -213,14 +230,26 @@ export class AuthorizationService implements OnApplicationShutdown {
         [tenant, roles.rows[0]!.member_id, randomUUID()],
       );
       const records = await c.query(
-        "SELECT id,occurred_at,actor_kind,membership_id,service_account_id,action,resource_id,correlation_id,event_result,integrity_digest=opsentis.audit_digest(to_jsonb(audit_events)) AS integrity_ok FROM opsentis.audit_events WHERE tenant_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT $2",
-        [tenant, Number(raw) + 1],
+        "SELECT id,occurred_at,to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS cursor_time,actor_kind,membership_id,service_account_id,action,resource_id,correlation_id,event_result,integrity_digest=opsentis.audit_digest(to_jsonb(audit_events)) AS integrity_ok FROM opsentis.audit_events WHERE tenant_id=$1 AND ($3::timestamptz IS NULL OR (occurred_at,id)<($3::timestamptz,$4::uuid)) ORDER BY occurred_at DESC,id DESC LIMIT $2",
+        [tenant, Number(raw) + 1, before, beforeId],
       );
       if (records.rows.some((r) => !r.integrity_ok))
         throw new ServiceUnavailableException("Audit integrity failed");
+      const page = records.rows.slice(0, Number(raw));
+      const last = page.at(-1);
+      const truncated = records.rows.length > Number(raw);
       return {
-        events: records.rows.slice(0, Number(raw)),
-        truncated: records.rows.length > Number(raw),
+        events: page.map(({ cursor_time, ...event }) => {
+          void cursor_time;
+          return event;
+        }),
+        truncated,
+        nextCursor:
+          truncated && last
+            ? Buffer.from(last.cursor_time + "|" + last.id).toString(
+                "base64url",
+              )
+            : null,
       };
     });
   }
