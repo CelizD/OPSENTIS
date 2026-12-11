@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { volantiusTemplates } from "@opsentis/contracts";
 import Onboarding from "./onboarding";
 
 type Row = Record<string, unknown>;
@@ -28,7 +29,11 @@ export default function Catalog() {
   const [command, setCommand] = useState(
     '{"kind":"project","action":"create","slug":"example","name":"Example","ownerId":null,"labels":[]}',
   );
-  async function request(method: "GET" | "POST", next = page) {
+  async function request(
+    method: "GET" | "POST",
+    next = page,
+    payload?: unknown,
+  ) {
     setBusy(true);
     setError("");
     setData(undefined);
@@ -38,7 +43,7 @@ export default function Catalog() {
         const response = await fetch(url, {
           method,
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(JSON.parse(command)),
+          body: JSON.stringify(payload ?? JSON.parse(command)),
         });
         if (!response.ok)
           throw new Error("Operación rechazada (" + response.status + ")");
@@ -81,6 +86,32 @@ export default function Catalog() {
       {error && <p role="alert">{error}</p>}
       {data && (
         <>
+          <section>
+            <h3>Plantillas Volantius</h3>
+            <p>
+              Importación voluntaria al catálogo de esta organización. No
+              verifica titularidad ni credenciales, ni crea servicios, ambientes
+              o conexiones.
+            </p>
+            {volantiusTemplates.map((template) => (
+              <article key={template.key}>
+                <strong>{template.name}</strong> · {template.category}
+                <p>Sin conexión · salud desconocida · sin métricas</p>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void request("POST", 1, {
+                      kind: "template",
+                      action: "import",
+                      templateKey: template.key,
+                    })
+                  }
+                >
+                  Importar {template.name}
+                </button>
+              </article>
+            ))}
+          </section>
           <Onboarding
             key={tenant}
             tenant={tenant}

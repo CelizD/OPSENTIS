@@ -1,7 +1,6 @@
-import { routes } from "@opsentis/contracts";
+import { routes, volantiusTemplates } from "@opsentis/contracts";
 import Catalog from "./catalog";
 import { notFound } from "next/navigation";
-const projects = ["QSS", "TAVORA", "VINCLEA", "BARBETHEUS", "AULENTIS", "KERN"];
 export default async function Section({
   params,
 }: {
@@ -19,8 +18,8 @@ export default async function Section({
         <>
           <section className="tiles">
             <article>
-              <small>Proyectos de demostración</small>
-              <h2>6</h2>
+              <small>Plantillas Volantius · no verificadas</small>
+              <h2>{volantiusTemplates.length}</h2>
             </article>
             <article>
               <small>Disponibilidad real</small>
@@ -31,12 +30,15 @@ export default async function Section({
               <h2>Sin datos</h2>
             </article>
           </section>
-          <h2>Inventario de demostración</h2>
+          <h2>Plantillas de planificación (sin conexiones reales)</h2>
           <div className="projects">
-            {projects.map((p) => (
-              <article key={p}>
-                <strong>{p}</strong>
-                <span>Desconocido · sin integrar</span>
+            {volantiusTemplates.map((p) => (
+              <article key={p.key}>
+                <strong>{p.name}</strong>
+                <small>{p.category}</small>
+                <span>
+                  Desconocido · sin integrar · titularidad no verificada
+                </span>
               </article>
             ))}
           </div>
