@@ -47,3 +47,10 @@ implementar adaptador con egress allowlist, redacción, timeout y auditoría;
 probar alta, descubrimiento, sincronización, revocación y denegación
 posterior; conservar evidencia sin secretos. Revisar resultados, riesgos
 y SHA256SUMS antes de firmar acta definitiva.
+
+## Ampliación: GitHub como proveedor piloto
+
+El owner seleccionó GitHub. Se prepara un piloto público de metadatos del
+propio OPSENTIS, aislado del API multi-tenant y sin token. Consultar
+[GITHUB_PILOT.md](GITHUB_PILOT.md). No sustituye los criterios de revocación
+remota, sincronización automatizada ni auditoría de egreso de infraestructura.

@@ -233,3 +233,8 @@ export function createSimulatedConnector(
   );
 }
 export const simulatedConnector = createSimulatedConnector();
+export {
+  createGitHubPilot,
+  githubPilotRepository,
+  type GitHubPilotEvidence,
+} from "./github-pilot.js";
