@@ -14,3 +14,50 @@ test("sandbox shell, navigation and unknown route", async ({ page }) => {
   const res = await page.goto("/not-a-section");
   expect(res?.status()).toBe(404);
 });
+
+test("sandbox onboarding wizard reviews permissions before creating draft", async ({
+  page,
+}) => {
+  const tenant = "10000000-0000-0000-0000-000000000001";
+  let submitted: unknown;
+  await page.route("**/api/cmdb/**", async (route) => {
+    if (route.request().method() === "POST") {
+      submitted = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        json: { state: "draft", health: "unknown" },
+      });
+    } else {
+      await route.fulfill({
+        json: {
+          projects: [],
+          environments: [],
+          services: [],
+          dependencies: [],
+          onboarding: [],
+        },
+      });
+    }
+  });
+  await page.goto("/projects");
+  await page.getByLabel("Organización (UUID)").fill(tenant);
+  await page.getByRole("button", { name: "Consultar", exact: true }).click();
+  await page.getByLabel("Proyecto UUID").fill(tenant);
+  await page.getByLabel("Ambiente UUID").fill(tenant);
+  await page.getByRole("button", { name: "Revisar permisos" }).click();
+  await expect(
+    page.getByText(
+      "Descubrir, comprobar y sincronizar fixtures de solo lectura.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect
+    .poll(() => submitted)
+    .toEqual({
+      kind: "integration",
+      action: "create",
+      projectId: tenant,
+      environmentId: tenant,
+      adapter: "sandbox",
+    });
+});

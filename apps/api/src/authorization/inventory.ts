@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { withTenantTransaction } from "@opsentis/db";
+import { mutateOnboarding } from "./onboarding.js";
 import { uuid } from "./policy.js";
 
 type Client = Parameters<Parameters<typeof withTenantTransaction>[2]>[0];
@@ -8,6 +9,7 @@ export async function mutateInventory(c: Client, tenant: string, raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new BadRequestException();
   const b = raw as Record<string, unknown>;
+  if (b.kind === "integration") return mutateOnboarding(c, tenant, b);
   const {
     kind,
     action,
