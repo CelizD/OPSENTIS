@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { withTenantTransaction } from "@opsentis/db";
+import { synchronize } from "./sync.js";
 import { mutateOnboarding } from "./onboarding.js";
 import { findVolantiusTemplate } from "@opsentis/contracts";
 import { uuid } from "./policy.js";
@@ -31,6 +32,7 @@ export async function mutateInventory(c: Client, tenant: string, raw: unknown) {
       labels: ["volantius-template", "unverified"],
     });
   }
+  if (b.kind === "sync") return synchronize(c, tenant, b);
   if (b.kind === "integration") return mutateOnboarding(c, tenant, b);
   const {
     kind,

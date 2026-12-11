@@ -77,3 +77,15 @@ describe("failure handling", () => {
     await expect(c.sync()).rejects.toMatchObject({ code: "disconnected" });
   });
 });
+
+it("simulates a completed snapshot with a removed resource", async () => {
+  const connector = createSimulatedConnector(() => "ok", {}, "project-only");
+  expect(await connector.sync()).toMatchObject({
+    resources: [{ id: "fixture-project" }],
+    nextCursor: null,
+    simulated: true,
+  });
+  await expect(connector.sync("page-2")).rejects.toMatchObject({
+    code: "invalid_cursor",
+  });
+});
