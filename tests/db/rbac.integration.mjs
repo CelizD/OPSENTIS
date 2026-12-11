@@ -300,6 +300,95 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
       ).status,
       409,
     );
+    // Dedicated QSS planning-template pilot, with synthetic resources only.
+    const pilotEnv = await createChild({
+      kind: "environment",
+      action: "create",
+      slug: "pilot-sandbox",
+      projectId: importedProject.id,
+      ownerId: null,
+      labels: ["synthetic"],
+    });
+    const pilot = await createChild({
+      kind: "integration",
+      action: "create",
+      projectId: importedProject.id,
+      environmentId: pilotEnv.id,
+      adapter: "sandbox",
+    });
+    const pilotTest = await createChild({
+      kind: "integration",
+      action: "test",
+      id: pilot.id,
+      version: pilot.version,
+    });
+    assert.equal(pilotTest.health, "unknown");
+    const pilotCommand = {
+      kind: "sync",
+      action: "page",
+      id: pilot.id,
+      version: pilotTest.version,
+      revision: 0,
+    };
+    assert.equal((await cmdb(a, service, pilotCommand)).status, 403);
+    assert.equal((await cmdb(b, owner, pilotCommand)).status, 403);
+    const concurrentPages = await Promise.all([
+      cmdb(a, owner, pilotCommand),
+      cmdb(a, owner, pilotCommand),
+    ]);
+    assert.deepEqual(concurrentPages.map((r) => r.status).sort(), [201, 409]);
+    const accepted = await concurrentPages.find((r) => r.status === 201).json();
+    const pilotComplete = await createChild({
+      ...pilotCommand,
+      revision: accepted.revision,
+    });
+    assert.ok(pilotComplete.last_success);
+    const pilotBefore = await (await cmdb(a, owner)).json();
+    assert.equal(
+      pilotBefore.sync.find((row) => row.id === pilot.id).resources,
+      2,
+    );
+    assert.ok(
+      !pilotBefore.services.some(
+        (row) => row.project_id === importedProject.id,
+      ),
+    );
+    const pilotRevoked = await createChild({
+      kind: "integration",
+      action: "revoke",
+      id: pilot.id,
+      version: pilotTest.version,
+    });
+    assert.equal(pilotRevoked.state, "revoked");
+    assert.equal(
+      (
+        await cmdb(a, owner, {
+          ...pilotCommand,
+          revision: pilotComplete.revision,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await cmdb(a, owner, {
+          ...pilotCommand,
+          version: pilotRevoked.version,
+          revision: 0,
+        })
+      ).status,
+      409,
+    );
+    const pilotAfter = await (await cmdb(a, owner)).json();
+    assert.ok(!pilotAfter.sync.some((row) => row.id === pilot.id));
+    assert.ok(
+      pilotAfter.onboarding.some(
+        (row) =>
+          row.id === pilot.id &&
+          row.state === "revoked" &&
+          row.health === "unknown",
+      ),
+    );
     const serviceBody = {
       kind: "service",
       action: "create",
