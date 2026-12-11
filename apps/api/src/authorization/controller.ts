@@ -217,9 +217,14 @@ export class AuthorizationService implements OnApplicationShutdown {
         throw new ForbiddenException();
       if (command !== undefined) {
         const result = await mutateInventory(c, tenant, command);
+        const payload = command as { kind?: string; action?: string };
+        const action =
+          payload.kind === "integration"
+            ? "integration." + payload.action
+            : "catalog.changed";
         await c.query(
-          "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,'catalog.changed',$3,$4)",
-          [tenant, roles.rows[0]!.member_id, result.id, randomUUID()],
+          "INSERT INTO opsentis.audit_events(tenant_id,actor_kind,membership_id,action,resource_id,correlation_id) VALUES($1,'member',$2,$3,$4,$5)",
+          [tenant, roles.rows[0]!.member_id, action, result.id, randomUUID()],
         );
         return result;
       }
@@ -239,7 +244,12 @@ export class AuthorizationService implements OnApplicationShutdown {
         "SELECT project_id,source_id,target_id FROM opsentis.service_dependencies WHERE tenant_id=$1 AND source_id IN (SELECT s.id FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL) AND target_id IN (SELECT s.id FROM opsentis.services s JOIN opsentis.environments e ON e.tenant_id=s.tenant_id AND e.id=s.environment_id JOIN opsentis.projects p ON p.tenant_id=s.tenant_id AND p.id=s.project_id WHERE s.tenant_id=$1 AND s.archived_at IS NULL AND e.archived_at IS NULL AND p.archived_at IS NULL) ORDER BY source_id,target_id LIMIT 100 OFFSET $2",
         [tenant, offset],
       );
+      const onboarding = await c.query(
+        "SELECT id,project_id,environment_id,adapter,state,health,failure_code,version FROM opsentis.integration_onboarding WHERE tenant_id=$1 ORDER BY id LIMIT 100 OFFSET $2",
+        [tenant, offset],
+      );
       return {
+        onboarding: onboarding.rows,
         projects: projects.rows,
         environments: environments.rows,
         services: services.rows,

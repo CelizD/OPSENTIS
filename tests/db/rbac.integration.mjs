@@ -152,6 +152,66 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
       ownerId: null,
       labels: [],
     });
+    const onboarding = {
+      kind: "integration",
+      action: "create",
+      projectId: record.id,
+      environmentId: env.id,
+      adapter: "simulated",
+    };
+    assert.equal((await cmdb(b, owner, onboarding)).status, 403);
+    assert.equal((await cmdb(a, reader, onboarding)).status, 403);
+    assert.equal(
+      (await cmdb(a, owner, { ...onboarding, adapter: "https://evil.example" }))
+        .status,
+      400,
+    );
+    const draft = await createChild(onboarding);
+    assert.equal(draft.state, "draft");
+    const failed = await createChild({
+      kind: "integration",
+      action: "test",
+      id: draft.id,
+      version: draft.version,
+      scenario: "partial",
+    });
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.failure_code, "unavailable");
+    const tested = await createChild({
+      kind: "integration",
+      action: "test",
+      id: draft.id,
+      version: failed.version,
+      scenario: "ok",
+    });
+    assert.equal(tested.state, "tested");
+    assert.equal(tested.health, "unknown");
+    const modified = await createChild({
+      ...onboarding,
+      action: "modify",
+      id: draft.id,
+      version: tested.version,
+      adapter: "sandbox",
+    });
+    assert.equal(modified.state, "draft");
+    const revoked = await createChild({
+      kind: "integration",
+      action: "revoke",
+      id: draft.id,
+      version: modified.version,
+    });
+    assert.equal(revoked.state, "revoked");
+    assert.equal(
+      (
+        await cmdb(a, owner, {
+          kind: "integration",
+          action: "test",
+          id: draft.id,
+          version: revoked.version,
+        })
+      ).status,
+      409,
+    );
     const serviceBody = {
       kind: "service",
       action: "create",
@@ -274,6 +334,13 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     assert.equal(response.status, 200);
     const exported = await response.json();
     assert.ok(exported.events.some((e) => e.action === "project.updated"));
+    for (const action of [
+      "integration.create",
+      "integration.test",
+      "integration.modify",
+      "integration.revoke",
+    ])
+      assert.ok(exported.events.some((e) => e.action === action));
     assert.ok(exported.events.some((e) => e.action === "emergency.approved"));
     assert.ok(exported.events.some((e) => e.actor_kind === "service"));
     assert.ok(exported.events.some((e) => e.event_result === "denied"));

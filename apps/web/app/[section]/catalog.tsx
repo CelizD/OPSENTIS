@@ -1,11 +1,23 @@
 "use client";
 import { useState } from "react";
+import Onboarding from "./onboarding";
 
 type Row = Record<string, unknown>;
 type Inventory = Record<
   "projects" | "environments" | "services" | "dependencies",
   Row[]
->;
+> & {
+  onboarding: {
+    id: string;
+    project_id: string;
+    environment_id: string;
+    adapter: string;
+    state: string;
+    health: string;
+    version: number;
+    failure_code?: string;
+  }[];
+};
 
 export default function Catalog() {
   const [tenant, setTenant] = useState("");
@@ -69,6 +81,12 @@ export default function Catalog() {
       {error && <p role="alert">{error}</p>}
       {data && (
         <>
+          <Onboarding
+            key={tenant}
+            tenant={tenant}
+            rows={data.onboarding}
+            refresh={() => void request("GET")}
+          />
           <p>Página {page}</p>
           <button
             disabled={busy || page <= 1}

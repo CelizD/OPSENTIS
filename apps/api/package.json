@@ -18,6 +18,7 @@
     "@opsentis/config": "workspace:*",
     "@opsentis/contracts": "workspace:*",
     "@opsentis/db": "workspace:*",
-    "ioredis": "5.8.2"
+    "ioredis": "5.8.2",
+    "@opsentis/integrations": "workspace:*"
   }
 }
