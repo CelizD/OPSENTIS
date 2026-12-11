@@ -1,0 +1,24 @@
+name: OPSENTIS dedicated GitHub App pilot
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    environment: github-pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node scripts/integrations/github-app-pilot.mjs
+        env:
+          OPSENTIS_GITHUB_APP_ID: ${{ vars.OPSENTIS_GITHUB_APP_ID }}
+          OPSENTIS_GITHUB_INSTALLATION_ID: ${{ vars.OPSENTIS_GITHUB_INSTALLATION_ID }}
+          OPSENTIS_GITHUB_PRIVATE_KEY: ${{ secrets.OPSENTIS_GITHUB_PRIVATE_KEY }}

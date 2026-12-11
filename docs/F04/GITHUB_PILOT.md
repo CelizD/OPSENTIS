@@ -39,3 +39,30 @@ ID 1490676404 confirmado, simulated=false, health=unknown.
 La primera ejecución con timeout de 5 s expiró; ajustado a 15 s, la
 segunda ejecución completó descubrimiento y denegación post-revocación.
 No se realizaron operaciones de escritura ni se usaron tokens.
+
+## Automatización y credencial dedicada
+
+CI #48 (48793948136) acreditó quality y github-public-pilot; PR #16
+fusionado a main en bada8b4faec70653eae40e4a9e91f27c58077055.
+
+El workflow github-pilot-schedule ejecuta la consulta real de metadatos
+cada seis horas y permite ejecución manual. No publica estado en CMDB:
+el resultado queda en el registro de GitHub Actions. No acredita aún una
+ejecución programada ni reconciliación multi-tenant.
+
+Para prueba autenticada, registrar una GitHub App privada OPSENTIS,
+sin webhook, sin OAuth de usuario, permisos Repository Metadata: Read only,
+sin otros permisos. Instalar exclusivamente en CelizD/OPSENTIS.
+Crear environment github-pilot restringido a main; configurar variables
+OPSENTIS_GITHUB_APP_ID y OPSENTIS_GITHUB_INSTALLATION_ID y secreto
+OPSENTIS_GITHUB_PRIVATE_KEY directamente en GitHub, nunca en el repositorio
+o chat. Ejecutar manualmente OPSENTIS dedicated GitHub App pilot.
+
+El script solicita token efímero limitado al ID del repositorio y metadata,
+comprueba alcance y expiración declarada, revoca mediante DELETE y exige
+401 posterior en el endpoint autenticado de instalaciones. No se intenta
+revocar ninguna instalación de ChatGPT. Registra método, host, ruta, código
+HTTP y fecha, sin cuerpo o credenciales. La prueba de expiración efectiva
+requiere una ejecución independiente tras el vencimiento; la declaración de
+expiración no equivale a comprobar rechazo tras una hora. El registro no
+constituye auditoría de firewall ni captura de tráfico.
