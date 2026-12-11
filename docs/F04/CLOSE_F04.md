@@ -1,0 +1,56 @@
+# F04 — Acta candidata de cierre parcial sandbox
+
+Fecha: 11 de diciembre de 2026 (Tijuana).
+
+## Evidencias previas acreditadas
+
+- F04.01 CMDB: CI #36, PR #11 fusionado.
+- F04.02 conectores: CI #39, PR #12 fusionado.
+- F04.03 onboarding: CI #40, PR #13 fusionado.
+- F04.04 inventario: CI #41, PR #14 fusionado.
+- F04.05 sync: CI #45, [ejecución 48783083613](https://github.com/CelizD/OPSENTIS/actions/runs/48783083613),
+  SHA 5199f882701355dd34b2d356cc443500e6ad7d54,
+  PR #15 fusionado a main en 36dad8fd206d888839b3b1ae2a52ed2e18dae586.
+
+## Piloto autorizado en sandbox
+
+QSS es una plantilla sin titularidad ni credenciales verificadas. El piloto
+usa un proyecto de catálogo y un ambiente sintético, no QSS real.
+Pruebas: alta, test, cursor, concurrencia, snapshot, revocación terminal,
+bloqueo post-revocación, aislamiento y falta de privilegios del worker.
+El gate pilot-ci.sh ejecuta los adaptadores en Docker con --network none
+y verifica que solo existan interfaces internas. Esto acredita aislamiento
+del contenedor de prueba, no un registro de tráfico productivo.
+
+## Pendientes y riesgos
+
+- R04-01 (bloqueante para cierre integral): no existe adaptador proveedor
+  real ni credenciales autorizadas. Responsable integraciones/owner:
+  seleccionar proveedor y ambiente de prueba, autorización específica,
+  verificar titularidad, scopes de mínimo privilegio, alta y revocación
+  reales, con evidencia de egreso. No usar credenciales de producción.
+- R04-02: sincronización manual por página. Responsable integraciones:
+  programar y acreditar jobs automáticos antes de operación real.
+- R04-03: sin evidencia de disponibilidad real. Mantener estado unknown,
+  separar fixtures y prohibir métricas no verificadas.
+- R04-04: CI F04.06 pendiente; no acreditar resultados antes del SHA.
+
+F04.01–F04.05 están integradas para sandbox. F04.06 no se declara cerrada:
+falta CI del candidato y validación externa, exigida por el gate de F04.
+No constituye autorización de producción ni firma del propietario.
+
+## Procedimiento piloto real
+
+Seleccionar recurso de prueba no productivo con titularidad confirmada;
+registrar permiso de lectura específico y autorización de revocación;
+implementar adaptador con egress allowlist, redacción, timeout y auditoría;
+probar alta, descubrimiento, sincronización, revocación y denegación
+posterior; conservar evidencia sin secretos. Revisar resultados, riesgos
+y SHA256SUMS antes de firmar acta definitiva.
+
+## Ampliación: GitHub como proveedor piloto
+
+El owner seleccionó GitHub. Se prepara un piloto público de metadatos del
+propio OPSENTIS, aislado del API multi-tenant y sin token. Consultar
+[GITHUB_PILOT.md](GITHUB_PILOT.md). No sustituye los criterios de revocación
+remota, sincronización automatizada ni auditoría de egreso de infraestructura.

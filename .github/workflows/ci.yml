@@ -54,6 +54,7 @@ jobs:
           sh tests/db/operational-ci.sh
           sh tests/db/transactions-ci.sh
           sh tests/db/rbac-ci.sh
+          sh tests/db/pilot-ci.sh
           sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
@@ -79,3 +80,17 @@ jobs:
           WORKER_DB_PASSWORD: sandboxWorkerOnly12345
           MIGRATION_DB_PASSWORD: sandboxMigrationOnly12345
         run: docker compose down -v
+  github-public-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm install -g pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @opsentis/integrations build
+      - run: node tests/db/github-public-pilot.mjs
