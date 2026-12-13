@@ -185,3 +185,35 @@ antes de las pruebas posteriores. Se ajusta la secuencia: detener clientes
 de DB antes del reinicio, restaurarlos y exigir readiness antes de continuar.
 El job de consulta pública falló por rate_limited; no se omite el gate.
 El CI completo del nuevo SHA sigue pendiente.
+
+## Integración del piloto persistente y cambio de entorno (13 diciembre 2026)
+
+- PR #21 integrado a main en b9df0093dfc00cfb146d325422d810eb8a2b1a01.
+- CI #61 [49166662585](https://github.com/CelizD/OPSENTIS/actions/runs/49166662585),
+  SHA 39240c79f2e60f6b250cae7517f244441e74293b, aprobado. Verificados
+  aislamiento, publicación y reimportación sintética después del reinicio,
+  una revisión y un evento de auditoría, denegación por proxy y restauración
+  de readiness. CI #62 [49168112785](https://github.com/CelizD/OPSENTIS/actions/runs/49168112785)
+  en el commit de fusión igualmente aprobado.
+- Piloto público programado #3
+  [49168514774](https://github.com/CelizD/OPSENTIS/actions/runs/49168514774)
+  aprobado; sigue siendo consulta pública, no reconciliación autenticada.
+- No hay ejecución protegida de reconciliación verificable en la lista
+  consultada: falta URL exacta y registro de resultados.
+
+El owner solicita un sandbox en la nube en lugar de Docker Desktop local.
+Se prepara una VM dedicada headless (sin exposición pública ni producción)
+con un instalador opcional y runbook CLOUD_SANDBOX.md. El proveedor/VM aún
+no están acreditados. Triada observador, proxy e importador conserva los
+volúmenes; el procedimiento no modifica la credencial de GitHub.
+R04-01: pendiente evidencia de reconciliación real y egreso por proxy;
+R04-02: prueba persistente real en VM pendiente; R04-03: health unknown;
+R04-04: CI #62 verde del candidato anterior, nuevo CI requerido.
+No se cierra la fase.
+
+Verificación local de la preparación cloud: lint, formato, typecheck, build,
+73 Vitest, SAST (29 archivos), 16 pruebas Node (incluidas 3 del instalador),
+sintaxis shell y SHA256 aprobados. La configuración Compose cloud se añade
+al gate sintético Docker de CI; no se ha ejecutado localmente por ausencia
+del daemon. Tampoco se ha desplegado una VM ni probado la credencial real
+desde ella.

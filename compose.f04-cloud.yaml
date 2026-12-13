@@ -1,0 +1,7 @@
+# Optional headless F04 cloud sandbox on a dedicated Linux VM.
+# The default networks, volumes and no published database ports are retained.
+services:
+  db:
+    restart: unless-stopped
+  sync:
+    restart: unless-stopped
