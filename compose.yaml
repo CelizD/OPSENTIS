@@ -6,6 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set sandbox password}
       POSTGRES_DB: opsentis
     volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [default, sync_internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U opsentis -d opsentis"]
       interval: 5s
@@ -21,6 +22,7 @@ services:
       API_DB_PASSWORD: ${API_DB_PASSWORD:?set separate sandbox API password}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?set sandbox worker password}
       MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?set sandbox migration password}
+      SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:?set sandbox sync password}
     volumes: ["./packages/db:/migrations:ro"]
     command: ["sh", "/migrations/provision-sandbox.sh"]
     depends_on:
@@ -103,11 +105,24 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+  sync:
+    build: .
+    command: ["node", "apps/api/dist/sync-runner.js"]
+    environment:
+      OPSENTIS_MODE: sandbox
+      DATABASE_URL: postgresql://opsentis_sync:${SYNC_DB_PASSWORD}@db:5432/opsentis
+      SYNC_TENANT_IDS: ${SYNC_TENANT_IDS:-}
+    networks: [sync_internal]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
   collector:
     build: .
     command: ["node", "apps/collector/dist/main.js"]
     environment:
       OPSENTIS_MODE: sandbox
+networks:
+  sync_internal:
+    internal: true
 volumes:
   pgdata:
   redisdata:

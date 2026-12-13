@@ -249,7 +249,7 @@ export class AuthorizationService implements OnApplicationShutdown {
         [tenant, offset],
       );
       const onboarding = await c.query(
-        "SELECT id,project_id,environment_id,adapter,state,health,failure_code,version FROM opsentis.integration_onboarding WHERE tenant_id=$1 ORDER BY id LIMIT 100 OFFSET $2",
+        "SELECT id,project_id,environment_id,adapter,state,health,failure_code,version,auto_sync FROM opsentis.integration_onboarding WHERE tenant_id=$1 ORDER BY id LIMIT 100 OFFSET $2",
         [tenant, offset],
       );
       const sync = await c.query(

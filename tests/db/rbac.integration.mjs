@@ -221,6 +221,19 @@ test("real HTTP API + Redis + PostgreSQL RBAC (synthetic authenticated session f
     });
     assert.equal(tested.state, "tested");
     assert.equal(tested.health, "unknown");
+    const schedule = {
+      kind: "integration",
+      action: "schedule",
+      id: draft.id,
+      version: tested.version,
+    };
+    assert.equal((await cmdb(b, owner, schedule)).status, 403);
+    assert.equal((await cmdb(a, reader, schedule)).status, 403);
+    assert.equal((await createChild(schedule)).auto_sync, true);
+    assert.equal(
+      (await createChild({ ...schedule, action: "pause" })).auto_sync,
+      false,
+    );
     const syncCommand = {
       kind: "sync",
       action: "page",

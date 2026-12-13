@@ -39,14 +39,14 @@ jobs:
           if git grep -I -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}' -- ':!*.yml'; then exit 1; fi
       - name: Keycloak TLS and MFA integration
         run: sh tests/auth/keycloak-ci.sh
+      - name: Generate disposable sandbox credentials
+        run: |
+          for name in REDIS_API_PASSWORD REDIS_WORKER_PASSWORD POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD MIGRATION_DB_PASSWORD SYNC_DB_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
       - name: Docker smoke
-        env:
-          REDIS_API_PASSWORD: sandboxApiRedisOnly123456789
-          REDIS_WORKER_PASSWORD: sandboxWorkerRedisOnly123456789
-          POSTGRES_PASSWORD: sandbox_ci_only_123
-          API_DB_PASSWORD: sandboxApiOnly12345
-          WORKER_DB_PASSWORD: sandboxWorkerOnly12345
-          MIGRATION_DB_PASSWORD: sandboxMigrationOnly12345
         run: |
           docker compose config --quiet
           docker compose up -d --wait db
@@ -57,6 +57,7 @@ jobs:
           sh tests/db/transactions-ci.sh
           sh tests/db/rbac-ci.sh
           sh tests/db/pilot-ci.sh
+          sh tests/db/sync-ci.sh
           sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
@@ -73,14 +74,7 @@ jobs:
           docker compose logs worker | grep '"event":"stopped"'
           sh tests/db/lifecycle-ci.sh
           test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq worker)")" = 0
-      - if: always()
-        env:
-          REDIS_API_PASSWORD: sandboxApiRedisOnly123456789
-          REDIS_WORKER_PASSWORD: sandboxWorkerRedisOnly123456789
-          POSTGRES_PASSWORD: sandbox_ci_only_123
-          API_DB_PASSWORD: sandboxApiOnly12345
-          WORKER_DB_PASSWORD: sandboxWorkerOnly12345
-          MIGRATION_DB_PASSWORD: sandboxMigrationOnly12345
+      - if: always() && env.POSTGRES_PASSWORD != ''
         run: docker compose down -v
   github-public-pilot:
     runs-on: ubuntu-24.04

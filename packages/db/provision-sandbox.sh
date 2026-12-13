@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 : "${API_DB_PASSWORD:?require sandbox API password}"
 : "${WORKER_DB_PASSWORD:?require sandbox worker password}"
 : "${MIGRATION_DB_PASSWORD:?require sandbox migration password}"
-for password in "$API_DB_PASSWORD" "$WORKER_DB_PASSWORD" "$MIGRATION_DB_PASSWORD"; do
+: "${SYNC_DB_PASSWORD:?require sandbox sync password}"
+for password in "$API_DB_PASSWORD" "$WORKER_DB_PASSWORD" "$MIGRATION_DB_PASSWORD" "$SYNC_DB_PASSWORD"; do
   case "$password" in *[!a-zA-Z0-9]*) echo "Use alphanumeric sandbox passwords" >&2; exit 1;; esac
   test "${#password}" -ge 16
   test "$password" != "$PGPASSWORD"
@@ -13,6 +14,9 @@ done
 test "$API_DB_PASSWORD" != "$WORKER_DB_PASSWORD"
 test "$API_DB_PASSWORD" != "$MIGRATION_DB_PASSWORD"
 test "$WORKER_DB_PASSWORD" != "$MIGRATION_DB_PASSWORD"
+test "$SYNC_DB_PASSWORD" != "$API_DB_PASSWORD"
+test "$SYNC_DB_PASSWORD" != "$WORKER_DB_PASSWORD"
+test "$SYNC_DB_PASSWORD" != "$MIGRATION_DB_PASSWORD"
 # 001/002 are immutable and historically require administrative role creation.
 sh migrate.sh 002
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
@@ -22,6 +26,11 @@ SELECT 'CREATE ROLE opsentis_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NO
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='opsentis_worker') \gexec
 SELECT 'CREATE ROLE opsentis_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS'
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='opsentis_migrator') \gexec
+SELECT 'CREATE ROLE opsentis_sync LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='opsentis_sync') \gexec
+ALTER ROLE opsentis_sync NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+\getenv sync_password SYNC_DB_PASSWORD
+ALTER ROLE opsentis_sync PASSWORD :'sync_password';
 ALTER ROLE opsentis_api NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 ALTER ROLE opsentis_worker NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 ALTER ROLE opsentis_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
