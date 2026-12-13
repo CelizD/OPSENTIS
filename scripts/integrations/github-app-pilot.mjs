@@ -1,15 +1,12 @@
 import { createSign } from "node:crypto";
 import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 
 const repoId = 1490676404;
-const installation = process.env.OPSENTIS_GITHUB_INSTALLATION_ID;
-const app = process.env.OPSENTIS_GITHUB_APP_ID;
-const key = process.env.OPSENTIS_GITHUB_PRIVATE_KEY;
 const host = "https://api.github.com";
 const list = "/installation/repositories";
 const revoke = "/installation/token";
-const issue = "/app/installations/" + installation + "/access_tokens";
-const audit = (method, path, status) =>
+const defaultAudit = (method, path, status) =>
   console.log(
     JSON.stringify({
       method,
@@ -20,9 +17,13 @@ const audit = (method, path, status) =>
     }),
   );
 
-async function request(method, path, token, body) {
-  assert.ok([list, revoke, issue].includes(path));
-  const response = await fetch(host + path, {
+async function request(transport, audit, issue, method, path, token, body) {
+  assert.ok(
+    (method === "GET" && path === list) ||
+      (method === "DELETE" && path === revoke) ||
+      (method === "POST" && path === issue),
+  );
+  const response = await transport(host + path, {
     method,
     redirect: "error",
     credentials: "omit",
@@ -61,8 +62,19 @@ async function request(method, path, token, body) {
   };
 }
 
-async function main() {
+export async function runGitHubAppPilot({
+  env = process.env,
+  transport = fetch,
+  audit = defaultAudit,
+  report = console.log,
+} = {}) {
+  const installation = env.OPSENTIS_GITHUB_INSTALLATION_ID;
+  const app = env.OPSENTIS_GITHUB_APP_ID;
+  const key = env.OPSENTIS_GITHUB_PRIVATE_KEY;
   assert.ok(/^\d+$/.test(app ?? "") && /^\d+$/.test(installation ?? "") && key);
+  const issue = "/app/installations/" + installation + "/access_tokens";
+  const send = (method, path, token, body) =>
+    request(transport, audit, issue, method, path, token, body);
   const now = Math.floor(Date.now() / 1000);
   const encode = (value) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -74,7 +86,7 @@ async function main() {
     unsigned +
     "." +
     createSign("RSA-SHA256").update(unsigned).sign(key, "base64url");
-  const issued = await request("POST", issue, jwt, {
+  const issued = await send("POST", issue, jwt, {
     repository_ids: [repoId],
     permissions: { metadata: "read" },
   });
@@ -89,27 +101,36 @@ async function main() {
       Object.keys(issued.data.permissions).length === 1 &&
         issued.data.permissions.metadata === "read",
     );
-    const before = await request("GET", list, token);
+    const before = await send("GET", list, token);
     assert.equal(before.status, 200);
     assert.equal(before.data.total_count, 1);
     assert.equal(before.data.repositories.length, 1);
     assert.equal(before.data.repositories[0].id, repoId);
-    console.log(
+    report(
       "Scope and expiry verified; expiry timestamp: " +
         new Date(expires).toISOString(),
     );
-    assert.equal((await request("DELETE", revoke, token)).status, 204);
+    assert.equal((await send("DELETE", revoke, token)).status, 204);
     revoked = true;
-    assert.equal((await request("GET", list, token)).status, 401);
-    console.log("Remote revocation verified");
+    assert.equal((await send("GET", list, token)).status, 401);
+    report("Remote revocation verified");
   } finally {
-    if (!revoked) await request("DELETE", revoke, token);
+    if (!revoked) {
+      const cleanup = await send("DELETE", revoke, token);
+      // Never report a failed cleanup as a successful revocation.
+      assert.ok(cleanup.status === 204 || cleanup.status === 401);
+    }
   }
 }
 
-main().catch(() => {
-  console.error(
-    "GitHub App pilot failed; inspect sanitized status records only",
-  );
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  runGitHubAppPilot().catch(() => {
+    console.error(
+      "GitHub App pilot failed; inspect sanitized status records only",
+    );
+    process.exitCode = 1;
+  });
+}

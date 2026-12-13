@@ -47,8 +47,11 @@ fusionado a main en bada8b4faec70653eae40e4a9e91f27c58077055.
 
 El workflow github-pilot-schedule ejecuta la consulta real de metadatos
 cada seis horas y permite ejecución manual. No publica estado en CMDB:
-el resultado queda en el registro de GitHub Actions. No acredita aún una
-ejecución programada ni reconciliación multi-tenant.
+el resultado queda en el registro de GitHub Actions. Las ejecuciones
+programadas [#1](https://github.com/CelizD/OPSENTIS/actions/runs/48959194699)
+y [#2](https://github.com/CelizD/OPSENTIS/actions/runs/49067367303) finalizaron
+correctamente en main, SHA 7b3f2cd680ed243fd64d3f96b5b3ccb72daf07d2.
+No acreditan reconciliación multi-tenant.
 
 Para prueba autenticada, registrar una GitHub App privada OPSENTIS,
 sin webhook, sin OAuth de usuario, permisos Repository Metadata: Read only,
@@ -66,3 +69,12 @@ HTTP y fecha, sin cuerpo o credenciales. La prueba de expiración efectiva
 requiere una ejecución independiente tras el vencimiento; la declaración de
 expiración no equivale a comprobar rechazo tras una hora. El registro no
 constituye auditoría de firewall ni captura de tráfico.
+
+## Pruebas del contrato autenticado (sintéticas)
+
+Ejecutar `node --test tests/github-app-pilot.test.mjs`. Las pruebas generan
+una clave RSA efímera en memoria e interceptan todas las solicitudes.
+Verifican firma JWT, alcance mínimo, repositorio permitido, expiración
+declarada, revocación, limpieza ante errores y rechazo posterior. No usan
+credenciales reales ni red. CI ejecuta este gate sin secretos; no sustituye
+la validación manual autenticada ni acredita auditoría de infraestructura.

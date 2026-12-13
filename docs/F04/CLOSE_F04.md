@@ -65,3 +65,13 @@ público real; queda pendiente instalación dedicada y prueba autenticada.
 R04-02: workflow de consulta pública programada candidato; reconciliación
 multi-tenant automática no acreditada. R04-03 sigue abierto.
 Se mantiene acta parcial, sin firma de cierre integral.
+
+## Evidencia del schedule (13 de diciembre de 2026)
+
+CI #51 aprobado en main, SHA 7b3f2cd680ed243fd64d3f96b5b3ccb72daf07d2
+([ejecución](https://github.com/CelizD/OPSENTIS/actions/runs/48830528184)).
+Las ejecuciones programadas #1 y #2 del piloto público finalizaron con
+éxito en ese SHA. Ver GITHUB_PILOT.md. R04-02 se reduce a la reconciliación
+automática por tenant todavía pendiente. R04-01 sigue bloqueado por la
+configuración de la App dedicada y la validación real; R04-03 permanece
+abierto. F04.06 sigue abierta.
