@@ -32,9 +32,14 @@ docker rm -f "$observer"
 db -c "INSERT INTO opsentis.projects(tenant_id,id,slug,name) VALUES ('$GITHUB_PILOT_TENANT_ID','$p','github-persistent-ci','Synthetic persistence'); INSERT INTO opsentis.environments(tenant_id,id,project_id,slug) VALUES ('$GITHUB_PILOT_TENANT_ID','$e','$p','persistent'); INSERT INTO opsentis.github_pilot_bindings(tenant_id,id,project_id,environment_id,repository_id,enabled,simulated) VALUES ('$GITHUB_PILOT_TENANT_ID','$GITHUB_PILOT_BINDING_ID','$p','$e',1490676404,true,true);"
 compose run --rm --no-deps github-observer node -e 'require("node:fs").writeFileSync("/app/var/github-pilot/latest.json",JSON.stringify({provider:"github-app",repositoryId:1490676404,scope:"metadata:read",observedAt:new Date().toISOString(),tokenRevoked:true,simulated:true}),{mode:0o600})'
 compose run --rm --no-deps github-importer node apps/api/dist/github-pilot-scheduled-import.js --once
+# Quiesce DB clients before deliberately interrupting the shared CI database.
+docker compose stop api worker sync
 docker compose restart db
 docker compose up -d --wait db
 compose run --rm --no-deps github-importer node apps/api/dist/github-pilot-scheduled-import.js --once
 db -Atc "SELECT revision FROM opsentis.github_pilot_bindings WHERE tenant_id='$GITHUB_PILOT_TENANT_ID' AND id='$GITHUB_PILOT_BINDING_ID' AND observed_at IS NOT NULL AND simulated" | grep -x 1
 db -Atc "SELECT count(*) FROM opsentis.audit_events WHERE resource_id='$GITHUB_PILOT_BINDING_ID' AND action='integration.sync_automatic'" | grep -x 1
+# Restore all clients and wait for the API readiness check before subsequent smoke gates.
+docker compose up -d --wait api worker sync
+curl --fail --silent --show-error http://127.0.0.1:3001/health/ready
 echo "Synthetic persistent reconciliation, restart idempotency and egress denial PASS"

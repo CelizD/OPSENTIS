@@ -173,3 +173,15 @@ Vitest, build, SAST (29 archivos), 13 pruebas Node de contrato/proxy,
 sintaxis shell y verificación del manifiesto satisfactorios. Docker no
 disponible en el entorno local de desarrollo; el gate Compose/DB y la
 prueba real requieren CI y sandbox autorizados.
+
+### CI #60 — primera ejecución del candidato persistente
+
+[49165836454](https://github.com/CelizD/OPSENTIS/actions/runs/49165836454),
+SHA e2acb76ff025c392ed6467a354b104167eb7fa91: el gate sintético de proxy,
+aislamiento, publicación y reimportación tras reinicio de PostgreSQL pasó
+(revisión 1 y un evento de auditoría). El smoke general falló después
+porque la API se detuvo al interrumpir la base compartida y no se restauró
+antes de las pruebas posteriores. Se ajusta la secuencia: detener clientes
+de DB antes del reinicio, restaurarlos y exigir readiness antes de continuar.
+El job de consulta pública falló por rate_limited; no se omite el gate.
+El CI completo del nuevo SHA sigue pendiente.
