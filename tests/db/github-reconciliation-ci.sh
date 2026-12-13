@@ -11,7 +11,13 @@ e=82000000-0000-0000-0000-000000000001
 m=83000000-0000-0000-0000-000000000001
 db() { docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U opsentis -d opsentis "$@"; }
 role() { docker compose exec -T -e PGPASSWORD="$SYNC_DB_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U opsentis_sync -d opsentis "$@"; }
-run() { docker compose exec -T -e GITHUB_PILOT_MODE="$mode" -e GITHUB_PILOT_TENANT_ID="$1" -e GITHUB_PILOT_BINDING_ID="$m" sync node apps/api/dist/github-pilot-import.js < "$evidence"; }
+run() {
+  if [ "${GITHUB_PILOT_SCHEDULED_IMPORT:-0}" = 1 ]; then
+    docker compose -f compose.yaml -f compose.github-pilot.yaml run --rm --no-deps -T -e GITHUB_PILOT_MODE="$mode" -e GITHUB_PILOT_TENANT_ID="$1" -e GITHUB_PILOT_BINDING_ID="$m" github-importer node apps/api/dist/github-pilot-scheduled-import.js --once
+  else
+    docker compose exec -T -e GITHUB_PILOT_MODE="$mode" -e GITHUB_PILOT_TENANT_ID="$1" -e GITHUB_PILOT_BINDING_ID="$m" sync node apps/api/dist/github-pilot-import.js < "$evidence"
+  fi
+}
 for t in "$a" "$b"; do
   enabled=false; if [ "$t" = "$a" ]; then enabled=true; fi
   db -c "INSERT INTO opsentis.organizations(id,slug,name) VALUES ('$t','github-pilot-$t','Synthetic pilot tenant') ON CONFLICT(id) DO NOTHING; INSERT INTO opsentis.projects(tenant_id,id,slug,name) VALUES ('$t','$p','github-reconciliation','GitHub pilot'); INSERT INTO opsentis.environments(tenant_id,id,project_id,slug) VALUES ('$t','$e','$p','pilot'); INSERT INTO opsentis.github_pilot_bindings(tenant_id,id,project_id,environment_id,repository_id,enabled,simulated) VALUES ('$t','$m','$p','$e',1490676404,$enabled,$simulated);"

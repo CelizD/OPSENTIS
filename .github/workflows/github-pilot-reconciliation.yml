@@ -7,7 +7,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: github-pilot
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -26,16 +26,44 @@ jobs:
           done
       - name: Prepare isolated database and importer
         run: docker compose up -d --build --wait sync
-      - name: Obtain restricted GitHub metadata and revoke token
-        run: node scripts/integrations/github-app-pilot.mjs
+      - name: Prepare protected pilot key
+        env:
+          OPSENTIS_GITHUB_PRIVATE_KEY: ${{ secrets.OPSENTIS_GITHUB_PRIVATE_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/opsentis-pilot-key"
+          printf '%s' "$OPSENTIS_GITHUB_PRIVATE_KEY" > "$key"
+          test -s "$key"
+          sudo chown 1000:1000 "$key"
+          sudo chmod 600 "$key"
+          printf 'OPSENTIS_GITHUB_PRIVATE_KEY_FILE=%s\n' "$key" >> "$GITHUB_ENV"
+      - name: Build and start restricted egress proxy
+        run: |
+          docker compose -f compose.yaml -f compose.github-pilot.yaml build github-egress github-observer github-importer
+          docker compose -f compose.yaml -f compose.github-pilot.yaml up -d --wait --no-deps github-egress
+      - name: Obtain restricted GitHub metadata and revoke token through proxy
+        run: docker compose -f compose.yaml -f compose.github-pilot.yaml run --rm --no-deps github-observer node --use-env-proxy scripts/integrations/github-pilot-observer.mjs --once
         env:
           OPSENTIS_GITHUB_APP_ID: ${{ vars.OPSENTIS_GITHUB_APP_ID }}
           OPSENTIS_GITHUB_INSTALLATION_ID: ${{ vars.OPSENTIS_GITHUB_INSTALLATION_ID }}
-          OPSENTIS_GITHUB_PRIVATE_KEY: ${{ secrets.OPSENTIS_GITHUB_PRIVATE_KEY }}
-          OPSENTIS_GITHUB_PILOT_EVIDENCE_FILE: ${{ runner.temp }}/opsentis-pilot-observation.json
+      - name: Verify independent egress records
+        run: |
+          docker compose -f compose.yaml -f compose.github-pilot.yaml logs --no-log-prefix github-egress > "$RUNNER_TEMP/opsentis-egress.jsonl"
+          grep '"event":"connected","host":"api.github.com","port":443' "$RUNNER_TEMP/opsentis-egress.jsonl"
+          grep '"event":"closed","host":"api.github.com","port":443' "$RUNNER_TEMP/opsentis-egress.jsonl"
       - name: Reconcile real observation against isolated tenant bindings
-        run: sh tests/db/github-reconciliation-ci.sh real "$RUNNER_TEMP/opsentis-pilot-observation.json"
+        env:
+          GITHUB_PILOT_SCHEDULED_IMPORT: "1"
+        run: |
+          docker compose -f compose.yaml -f compose.github-pilot.yaml run --rm --no-deps -T --entrypoint cat github-importer /app/var/github-pilot/latest.json > "$RUNNER_TEMP/opsentis-pilot-observation.json"
+          sh tests/db/github-reconciliation-ci.sh real "$RUNNER_TEMP/opsentis-pilot-observation.json"
       - if: always() && env.POSTGRES_PASSWORD != ''
         run: |
-          rm -f "$RUNNER_TEMP/opsentis-pilot-observation.json"
-          docker compose down -v
+          if [ -n "$OPSENTIS_GITHUB_PRIVATE_KEY_FILE" ]; then
+            docker compose -f compose.yaml -f compose.github-pilot.yaml down -v
+          else
+            docker compose down -v
+          fi
+          rm -f "$RUNNER_TEMP/opsentis-pilot-observation.json" "$RUNNER_TEMP/opsentis-egress.jsonl"
+      - if: always()
+        run: sudo rm -f "$RUNNER_TEMP/opsentis-pilot-key"

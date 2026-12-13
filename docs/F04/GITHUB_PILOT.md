@@ -136,3 +136,73 @@ intencional de la base de prueba. No constituye un despliegue persistente
 multi-cliente, ni crea inventario operativo real, ni habilita programación
 del proveedor; se requiere una infraestructura autorizada y secret store
 para eso. No sustituye una captura o auditoría independiente de egreso.
+
+## ADR — Observación persistente y egreso controlado (candidato)
+
+Para el sandbox Docker local solicitado por el owner, el overlay opcional
+`compose.github-pilot.yaml` separa tres procesos:
+
+- `github-observer`: ejecuta inmediatamente y cada seis horas (intervalo
+  configurable entre 3600 y 86400 segundos); solo lee su clave privada
+  montada y escribe la última observación mínima mediante renombrado atómico,
+  exclusivamente después de confirmar la revocación y la denegación posterior.
+- `github-egress`: proxy CONNECT dedicado; solo `api.github.com:443`, sin
+  inspeccionar TLS ni registrar cabeceras, URLs, cuerpos o credenciales.
+  Registra conexión/cierre, hora, host, puerto y volumen de bytes; rechaza
+  cualquier otro destino. Es la salida de la red interna del observador.
+- `github-importer`: lee el volumen de observaciones en solo lectura cada
+  diez segundos; solo alcanza PostgreSQL por la red interna y usa el rol
+  `opsentis_sync`. Revalida tenant, vínculo, frescura y modo con la misma
+  transacción de reconciliación; no dispone de clave GitHub. Los reintentos
+  y reinicios no deben incrementar la revisión para una misma observación.
+
+El overlay no se inicia con Compose base. No cambia la política de
+un único vínculo real habilitado para el repositorio piloto; el importador
+se configura para ese vínculo y el contexto del tenant explícitamente.
+El sistema multi-tenant general sigue procesando mappings aislados.
+El proxy aporta registros de túnel separados del cliente, no una captura
+de paquetes, firewall de producción ni evidencia de disponibilidad del
+proyecto. El estado de salud permanece unknown.
+
+### Preparar Docker local
+
+Usar Linux o WSL2 con Docker Compose, sandbox separado de producción.
+Configurar las contraseñas de la base y Redis según `.env.example`.
+Guardar una copia de la clave de la App ya autorizada fuera del repositorio
+y del contexto de build, en el filesystem Linux, propiedad del UID 1000
+y permiso 0600; no ponerla en `.env`, Git ni chats. El administrador debe
+crear el vínculo de migración 014 para un tenant/proyecto/ambiente de
+pruebas existentes y habilitarlo explícitamente, con repository_id
+1490676404 y simulated=false. Usar los UUID reales del vínculo y tenant,
+no los fixtures de CI. Configurar:
+
+```sh
+export OPSENTIS_GITHUB_PRIVATE_KEY_FILE=/ruta/privada/pilot.pem
+export OPSENTIS_GITHUB_APP_ID=ID_DE_LA_APP
+export OPSENTIS_GITHUB_INSTALLATION_ID=ID_DE_INSTALACION
+export GITHUB_PILOT_TENANT_ID=UUID_DEL_TENANT
+export GITHUB_PILOT_BINDING_ID=UUID_DEL_VINCULO
+export GITHUB_PILOT_MODE=real
+export GITHUB_PILOT_INTERVAL_SECONDS=21600
+docker compose -f compose.yaml -f compose.github-pilot.yaml config --quiet
+docker compose -f compose.yaml -f compose.github-pilot.yaml up -d --build github-egress github-observer github-importer
+docker compose -f compose.yaml -f compose.github-pilot.yaml logs --tail 50 github-egress github-observer github-importer
+```
+
+La observación y PostgreSQL se guardan en volúmenes persistentes. Para
+pausar sin perder datos, usar `docker compose -f compose.yaml -f
+compose.github-pilot.yaml stop github-observer github-importer github-egress`.
+No usar `down -v` sobre datos que deben conservarse. Para revocar el vínculo
+deshabilitarlo vía administrador autorizado y detener el observador si se
+retira la autorización al proveedor. Una observación previa no se convierte
+en nueva evidencia si falla la consulta. Reemplazar una clave requiere
+recrear el observador para que vuelva a cargarla.
+
+El gate CI sintético prueba denegación de destino, red interna, persistencia
+tras reinicio de base e idempotencia; el workflow protegido
+`OPSENTIS GitHub pilot reconciliation` prepara una clave en archivo
+temporal, observa una sola vez por el proxy, verifica registros de conexión
+y prueba tenant autorizado, tenant denegado y desactivación con el importador
+periódico en modo --once. Destruye exclusivamente el sandbox desechable.
+Se requiere CI verde y ejecutar ese workflow real en main; la instalación
+local persistente aún no se ha efectuado ni acreditado.

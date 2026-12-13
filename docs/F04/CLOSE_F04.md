@@ -139,3 +139,37 @@ solo la observación mínima tras revocación del token, no credenciales.
 Faltan CI exacto del candidato, ejecución protegida real, infraestructura
 persistente autorizada con programación y evidencia independiente de egreso.
 Consúltese GITHUB_PILOT.md. No se declara F04 cerrada.
+
+## Evidencias CI y candidato de persistencia (13 de diciembre de 2026)
+
+- PR #19 fusionado (main 5013fe12b6b321817afcda616d850c05fab9bfa6);
+  CI #56 [49156666200](https://github.com/CelizD/OPSENTIS/actions/runs/49156666200)
+  y CI #58 [49161594449](https://github.com/CelizD/OPSENTIS/actions/runs/49161594449)
+  aprobados, ambos con Docker smoke. El segundo es CI general en main,
+  no el workflow protegido de reconciliación autenticada.
+- PR #20 fusionado (main 37d6ce31b411aa84c0c79c3557d4af046e945953);
+  CI #57 [49157042204](https://github.com/CelizD/OPSENTIS/actions/runs/49157042204)
+  aprobado con Docker smoke. La validación de reconciliación fue sintética.
+- CI de main [49161636994](https://github.com/CelizD/OPSENTIS/actions/runs/49161636994)
+  falló inicialmente por límites API y HTTP 403 del repositorio de paquetes
+  de Microsoft durante la instalación de Playwright; reintento solicitado.
+- El workflow protegido de reconciliación todavía no presenta una ejecución
+  verificada. No confundirlo con CI #58 ni con el piloto de autenticación #5.
+
+Candidato: overlay optativo de Docker local, observación programada,
+proxy fijo y registros independientes del cliente, importación local
+persistente y prueba de reinicio; ver GITHUB_PILOT.md. No se ha desplegado
+con credenciales reales.
+
+R04-01: permisos mínimos y revocación del token acreditados; queda verificar
+egreso por proxy y reconciliación protegida real. R04-02: reconciliación
+automática general acreditada en sandbox sintético, piloto GitHub persistente
+candidato pendiente CI y prueba local real. R04-03: health unknown.
+R04-04: CI del candidato nuevo pendiente. F04.06 y gate integral permanecen
+abiertos, sin declaración de producción o firma del owner.
+
+Verificación local del candidato: lint, formato, typecheck, 73 pruebas
+Vitest, build, SAST (29 archivos), 13 pruebas Node de contrato/proxy,
+sintaxis shell y verificación del manifiesto satisfactorios. Docker no
+disponible en el entorno local de desarrollo; el gate Compose/DB y la
+prueba real requieren CI y sandbox autorizados.

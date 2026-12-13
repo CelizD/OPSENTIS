@@ -26,7 +26,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - name: Dedicated GitHub App pilot contract tests (synthetic)
-        run: node --test tests/github-app-pilot.test.mjs
+        run: node --test tests/github-app-pilot.test.mjs tests/github-egress-proxy.test.mjs
       - name: Security static analysis
         run: sh scripts/security/sast.sh
       - run: pnpm exec playwright install --with-deps chromium
@@ -59,6 +59,7 @@ jobs:
           sh tests/db/pilot-ci.sh
           sh tests/db/sync-ci.sh
           sh tests/db/github-reconciliation-ci.sh synthetic
+          sh tests/db/github-persistent-ci.sh
           sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
