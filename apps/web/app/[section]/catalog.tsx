@@ -8,6 +8,13 @@ type Inventory = Record<
   "projects" | "environments" | "services" | "dependencies",
   Row[]
 > & {
+  githubPilot?: {
+    id: string;
+    repository_id: string;
+    observed_at: string | null;
+    revision: number;
+    simulated: boolean;
+  }[];
   sync?: {
     id: string;
     version: number;
@@ -156,6 +163,24 @@ export default function Catalog() {
               </article>
             ))}
           </section>
+          {(data.githubPilot ?? []).length > 0 && (
+            <section>
+              <h3>Piloto GitHub (solo metadatos)</h3>
+              {data.githubPilot?.map((row) => (
+                <article key={row.id}>
+                  <p>
+                    CelizD/OPSENTIS ·{" "}
+                    {row.simulated ? "Simulado" : "Piloto real autorizado"}
+                  </p>
+                  <p>
+                    Última observación: {row.observed_at ?? "Sin datos"} ·
+                    Revisión {row.revision}
+                  </p>
+                  <p>Disponibilidad: desconocida</p>
+                </article>
+              ))}
+            </section>
+          )}
           <Onboarding
             key={tenant}
             tenant={tenant}

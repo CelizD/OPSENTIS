@@ -105,3 +105,34 @@ Las ejecuciones fallidas previas estuvieron relacionadas con configuración
 de variables e instalación sin acceso al repositorio piloto. Se corrigieron
 en el environment protegido y no se cambió el código de producción para
 forzar la validación.
+
+## ADR — Reconciliación de metadatos GitHub en sandbox desechable
+
+La migración 014 crea vínculos piloto explícitos y separados de los snapshots
+simulados de F04.05. Un administrador autorizado debe asociar el único ID de
+repositorio permitido a un proyecto y ambiente del tenant. No hay alta desde
+la API ni descubrimiento de otros repositorios. El índice impide dos vínculos
+reales activos para el mismo repositorio; RLS forzado, FK compuesta y el rol
+de sincronización limitado impiden publicar fuera del contexto autorizado.
+El rol no puede crear, habilitar ni reasignar vínculos. La UI solo presenta
+metadatos observados del tenant autenticado y mantiene salud desconocida.
+
+El workflow manual **OPSENTIS GitHub pilot reconciliation**, solo en main y
+environment protegido `github-pilot`, construye una base desechable. Tras
+la consulta autenticada y la revocación confirmada, el script entrega un
+JSON de seis campos, sin token, clave, URL suministrada ni tenant. Un step
+posterior sin secretos importa el JSON por stdin en el contenedor sync,
+con red interna, tenant y vínculo explícitos. Un timestamp vencido, otro
+repositorio, scope incorrecto, datos extra o falta de revocación se rechazan.
+La transacción revalida el vínculo; un duplicado no incrementa la revisión.
+La prueba usa dos organizaciones sintéticas, una autorizada y otra denegada;
+comprueba también aislamiento RLS, desactivación de vínculo y archivo.
+
+CI de PR usa exclusivamente observaciones simuladas, marcadas en DB, sin
+secretos ni tráfico al proveedor. La ejecución protegida debe demostrar los
+datos reales y las pruebas negativas; todavía no se acredita esa ejecución.
+Los datos persistidos sobreviven durante el job, no a la destrucción
+intencional de la base de prueba. No constituye un despliegue persistente
+multi-cliente, ni crea inventario operativo real, ni habilita programación
+del proveedor; se requiere una infraestructura autorizada y secret store
+para eso. No sustituye una captura o auditoría independiente de egreso.

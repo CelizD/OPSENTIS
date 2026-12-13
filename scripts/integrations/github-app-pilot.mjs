@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { writeFile } from "node:fs/promises";
 
 const repoId = 1490676404;
 const host = "https://api.github.com";
@@ -106,6 +107,7 @@ export async function runGitHubAppPilot({
     assert.equal(before.data.total_count, 1);
     assert.equal(before.data.repositories.length, 1);
     assert.equal(before.data.repositories[0].id, repoId);
+    const observedAt = new Date().toISOString();
     report(
       "Scope and expiry verified; expiry timestamp: " +
         new Date(expires).toISOString(),
@@ -114,6 +116,14 @@ export async function runGitHubAppPilot({
     revoked = true;
     assert.equal((await send("GET", list, token)).status, 401);
     report("Remote revocation verified");
+    return Object.freeze({
+      provider: "github-app",
+      repositoryId: repoId,
+      scope: "metadata:read",
+      observedAt,
+      tokenRevoked: true,
+      simulated: false,
+    });
   } finally {
     if (!revoked) {
       const cleanup = await send("DELETE", revoke, token);
@@ -127,10 +137,19 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  runGitHubAppPilot().catch(() => {
-    console.error(
-      "GitHub App pilot failed; inspect sanitized status records only",
-    );
-    process.exitCode = 1;
-  });
+  runGitHubAppPilot()
+    .then(async (observation) => {
+      const destination = process.env.OPSENTIS_GITHUB_PILOT_EVIDENCE_FILE;
+      if (destination)
+        await writeFile(destination, JSON.stringify(observation), {
+          mode: 0o600,
+          flag: "wx",
+        });
+    })
+    .catch(() => {
+      console.error(
+        "GitHub App pilot failed; inspect sanitized status records only",
+      );
+      process.exitCode = 1;
+    });
 }

@@ -58,6 +58,7 @@ jobs:
           sh tests/db/rbac-ci.sh
           sh tests/db/pilot-ci.sh
           sh tests/db/sync-ci.sh
+          sh tests/db/github-reconciliation-ci.sh synthetic
           sh tests/db/audit-checkpoint-ci.sh
           sh tests/auth/redis-acl-ci.sh
           sh tests/auth/vault-ci.sh
