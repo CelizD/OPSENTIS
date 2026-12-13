@@ -75,3 +75,30 @@ Las ejecuciones programadas #1 y #2 del piloto público finalizaron con
 automática por tenant todavía pendiente. R04-01 sigue bloqueado por la
 configuración de la App dedicada y la validación real; R04-03 permanece
 abierto. F04.06 sigue abierta.
+
+## Acreditación real parcial (13 de diciembre de 2026)
+
+- Piloto autenticado dedicado:
+  [run 49154182751](https://github.com/CelizD/OPSENTIS/actions/runs/49154182751),
+  SHA 7b3f2cd680ed243fd64d3f96b5b3ccb72daf07d2, conclusión success.
+- Emisión HTTP 201; listado HTTP 200 con el repositorio autorizado;
+  scope metadata: read y expiración declarada verificados;
+  revocación HTTP 204 y denegación posterior HTTP 401.
+- Pruebas sintéticas del contrato: CI #52,
+  [run 49139848156](https://github.com/CelizD/OPSENTIS/actions/runs/49139848156),
+  SHA 344acf684ea1c7f0ab7298131677941545f0aa4e, conclusión success.
+  Esta evidencia no equivale a validar en red ese SHA.
+
+Estado vigente de los riesgos:
+
+- R04-01: validación autenticada, permisos mínimos y revocación del token
+  acreditados. Sigue bloqueante el control y evidencia de egreso de
+  infraestructura y la incorporación segura al conector multi-tenant.
+- R04-02: schedule público acreditado; reconciliación automática por tenant
+  pendiente.
+- R04-03: sin medición de disponibilidad; mantener unknown.
+- R04-04: CI #52 aprobado para su SHA; exigir CI del nuevo candidato.
+
+Responsables: integraciones y seguridad/infraestructura deben acreditar
+aislamiento, egreso y reconciliación antes de proponer cierre. F04.06
+continúa abierta y no habilita producción ni autoriza F05 por sí sola.
