@@ -24,7 +24,7 @@ el piloto. Los tests unitarios usan respuestas simuladas.
 ## Pendientes
 
 La revocación local es terminal, pero no revoca permisos de GitHub: no existe
-credencial remota. Para el piloto autenticado queda pendiente una GitHub App
+credencial remota. Para el piloto autenticado se requería una GitHub App
 dedicada instalada únicamente en un repositorio de pruebas autorizado, con
 Metadata: read, credencial efímera en gestor externo, auditoría de egreso a
 nivel infraestructura, revocación remota y prueba 401/403 posterior.
@@ -47,8 +47,11 @@ fusionado a main en bada8b4faec70653eae40e4a9e91f27c58077055.
 
 El workflow github-pilot-schedule ejecuta la consulta real de metadatos
 cada seis horas y permite ejecución manual. No publica estado en CMDB:
-el resultado queda en el registro de GitHub Actions. No acredita aún una
-ejecución programada ni reconciliación multi-tenant.
+el resultado queda en el registro de GitHub Actions. Las ejecuciones
+programadas [#1](https://github.com/CelizD/OPSENTIS/actions/runs/48959194699)
+y [#2](https://github.com/CelizD/OPSENTIS/actions/runs/49067367303) finalizaron
+correctamente en main, SHA 7b3f2cd680ed243fd64d3f96b5b3ccb72daf07d2.
+No acreditan reconciliación multi-tenant.
 
 Para prueba autenticada, registrar una GitHub App privada OPSENTIS,
 sin webhook, sin OAuth de usuario, permisos Repository Metadata: Read only,
@@ -66,3 +69,39 @@ HTTP y fecha, sin cuerpo o credenciales. La prueba de expiración efectiva
 requiere una ejecución independiente tras el vencimiento; la declaración de
 expiración no equivale a comprobar rechazo tras una hora. El registro no
 constituye auditoría de firewall ni captura de tráfico.
+
+## Pruebas del contrato autenticado (sintéticas)
+
+Ejecutar `node --test tests/github-app-pilot.test.mjs`. Las pruebas generan
+una clave RSA efímera en memoria e interceptan todas las solicitudes.
+Verifican firma JWT, alcance mínimo, repositorio permitido, expiración
+declarada, revocación, limpieza ante errores y rechazo posterior. No usan
+credenciales reales ni red. CI ejecuta este gate sin secretos; no sustituye
+la validación manual autenticada ni acredita auditoría de infraestructura.
+
+## Validación autenticada real — 13 de diciembre de 2026
+
+El owner instaló OPSENTIS Volantius Pilot en CelizD/OPSENTIS con acceso
+exclusivo al repositorio piloto y Metadata: Read. La ejecución manual
+[49154182751](https://github.com/CelizD/OPSENTIS/actions/runs/49154182751),
+en main (SHA 7b3f2cd680ed243fd64d3f96b5b3ccb72daf07d2), terminó correctamente.
+
+| Prueba                          | Evidencia de aplicación (UTC) | Resultado                                |
+| ------------------------------- | ----------------------------- | ---------------------------------------- |
+| Emisión del token limitado      | 19:35:51                      | HTTP 201                                 |
+| Listado de instalación          | 19:35:52                      | HTTP 200; único ID autorizado 1490676404 |
+| Permisos y expiración declarada | 19:35:52                      | Solo metadata: read; expira 20:35:51 UTC |
+| Revocación del token            | 19:35:52                      | HTTP 204                                 |
+| Consulta con token revocado     | 19:35:52                      | HTTP 401                                 |
+
+El workflow verificó el alcance efectivo del token y su revocación remota.
+Los registros de aplicación no contienen credenciales. No se acredita la
+expiración efectiva por tiempo, la revocación de toda la instalación, un
+gestor permanente externo ni el registro de egreso de infraestructura.
+No se ha publicado el resultado en CMDB ni probado el aislamiento de
+sincronización automática multi-tenant.
+
+Las ejecuciones fallidas previas estuvieron relacionadas con configuración
+de variables e instalación sin acceso al repositorio piloto. Se corrigieron
+en el environment protegido y no se cambió el código de producción para
+forzar la validación.
