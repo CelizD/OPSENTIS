@@ -1,0 +1,89 @@
+# Optional persistent pilot. Never included in the default Compose deployment.
+# Credentials and binding are supplied explicitly by the sandbox operator.
+services:
+  github-egress:
+    build: .
+    command: ["node", "scripts/integrations/github-egress-proxy.mjs"]
+    networks: [github_observer, github_outbound]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const s=require('node:net').connect(8080,'127.0.0.1',()=>s.end()); s.on('error',()=>process.exit(1));",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+  github-observer:
+    build: .
+    command:
+      [
+        "node",
+        "--use-env-proxy",
+        "scripts/integrations/github-pilot-observer.mjs",
+      ]
+    environment:
+      OPSENTIS_MODE: sandbox
+      HTTPS_PROXY: http://github-egress:8080
+      NO_PROXY: ""
+      OPSENTIS_GITHUB_APP_ID: ${OPSENTIS_GITHUB_APP_ID:-}
+      OPSENTIS_GITHUB_INSTALLATION_ID: ${OPSENTIS_GITHUB_INSTALLATION_ID:-}
+      GITHUB_PILOT_INTERVAL_SECONDS: ${GITHUB_PILOT_INTERVAL_SECONDS:-21600}
+    networks: [github_observer]
+    volumes:
+      - github_observations:/app/var/github-pilot
+    secrets: [github_pilot_key]
+    depends_on:
+      github-egress: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+  github-importer:
+    build: .
+    command: ["node", "apps/api/dist/github-pilot-scheduled-import.js"]
+    environment:
+      OPSENTIS_MODE: sandbox
+      DATABASE_URL: postgresql://opsentis_sync:${SYNC_DB_PASSWORD}@db:5432/opsentis
+      GITHUB_PILOT_TENANT_ID: ${GITHUB_PILOT_TENANT_ID:-}
+      GITHUB_PILOT_BINDING_ID: ${GITHUB_PILOT_BINDING_ID:-}
+      GITHUB_PILOT_MODE: ${GITHUB_PILOT_MODE:-real}
+    networks: [sync_internal]
+    volumes:
+      - github_observations:/app/var/github-pilot:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+networks:
+  github_observer:
+    internal: true
+  github_outbound: {}
+volumes:
+  github_observations:
+secrets:
+  github_pilot_key:
+    file: ${OPSENTIS_GITHUB_PRIVATE_KEY_FILE:?set sandbox key file outside repository}
