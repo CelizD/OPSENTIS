@@ -10,6 +10,7 @@ type Mapping = {
   health: string;
   version: number;
   failure_code?: string;
+  auto_sync?: boolean;
 };
 export default function Onboarding({
   tenant,
@@ -141,6 +142,24 @@ export default function Onboarding({
             {row.failure_code ?? ""}
           </p>
           <p>Ambiente: {row.environment_id}</p>
+          {row.state === "tested" && (
+            <>
+              <p>
+                Sincronización automática:{" "}
+                {row.auto_sync ? "solicitada" : "desactivada"}
+              </p>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void submit(row.auto_sync ? "pause" : "schedule", row)
+                }
+              >
+                {row.auto_sync
+                  ? "Pausar sincronización"
+                  : "Activar sincronización"}
+              </button>
+            </>
+          )}
           <button
             disabled={busy || row.state === "revoked"}
             onClick={() => void submit("test", row)}

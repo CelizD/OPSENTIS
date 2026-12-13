@@ -36,7 +36,7 @@ export async function synchronize(
   ]);
   const mapping = (
     await c.query(
-      "SELECT i.adapter FROM opsentis.integration_onboarding i JOIN opsentis.environments e ON e.tenant_id=i.tenant_id AND e.id=i.environment_id JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE i.tenant_id=$1 AND i.id=$2 AND i.version=$3 AND i.state='tested' AND e.archived_at IS NULL AND p.archived_at IS NULL FOR UPDATE OF i",
+      "SELECT i.adapter FROM opsentis.integration_onboarding i JOIN opsentis.environments e ON e.tenant_id=i.tenant_id AND e.id=i.environment_id JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE i.tenant_id=$1 AND i.id=$2 AND i.version=$3 AND i.state='tested' AND e.archived_at IS NULL AND p.archived_at IS NULL",
       [tenant, id, version],
     )
   ).rows[0];

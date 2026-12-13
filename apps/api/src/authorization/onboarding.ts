@@ -18,7 +18,9 @@ export async function mutateOnboarding(
     b;
   if (
     typeof action !== "string" ||
-    !["create", "modify", "test", "revoke"].includes(action)
+    !["create", "modify", "test", "revoke", "schedule", "pause"].includes(
+      action,
+    )
   )
     throw new BadRequestException();
   const keys =
@@ -66,9 +68,17 @@ export async function mutateOnboarding(
       )
     ).rows[0];
     if (!row) throw new ConflictException();
+    if (action === "schedule" || action === "pause") {
+      if (row.state !== "tested") throw new ConflictException();
+      const result = await c.query(
+        "UPDATE opsentis.integration_onboarding SET auto_sync=$4 WHERE tenant_id=$1 AND id=$2 AND version=$3 RETURNING id,version,state,health,auto_sync",
+        [tenant, id, version, action === "schedule"],
+      );
+      return result.rows[0];
+    }
     if (action === "modify") {
       const result = await c.query(
-        "UPDATE opsentis.integration_onboarding SET project_id=$4,environment_id=$5,adapter=$6,state='draft',failure_code=NULL,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$3 AND EXISTS(SELECT 1 FROM opsentis.environments e JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE e.tenant_id=$1 AND e.project_id=$4 AND e.id=$5 AND e.archived_at IS NULL AND p.archived_at IS NULL) RETURNING id,version,state,health",
+        "UPDATE opsentis.integration_onboarding SET project_id=$4,environment_id=$5,adapter=$6,state='draft',failure_code=NULL,auto_sync=false,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$3 AND EXISTS(SELECT 1 FROM opsentis.environments e JOIN opsentis.projects p ON p.tenant_id=e.tenant_id AND p.id=e.project_id WHERE e.tenant_id=$1 AND e.project_id=$4 AND e.id=$5 AND e.archived_at IS NULL AND p.archived_at IS NULL) RETURNING id,version,state,health",
         [tenant, id, version, projectId, environmentId, adapter],
       );
       if (!result.rowCount) throw new ConflictException();
@@ -114,7 +124,7 @@ export async function mutateOnboarding(
       }
     }
     const result = await c.query(
-      "UPDATE opsentis.integration_onboarding SET state=$4,failure_code=$5,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$3 RETURNING id,version,state,health,failure_code",
+      "UPDATE opsentis.integration_onboarding SET state=$4,failure_code=$5,auto_sync=false,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$3 RETURNING id,version,state,health,failure_code",
       [tenant, id, version, state, failure],
     );
     if (!result.rowCount) throw new ConflictException();

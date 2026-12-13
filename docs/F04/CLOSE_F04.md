@@ -102,3 +102,28 @@ Estado vigente de los riesgos:
 Responsables: integraciones y seguridad/infraestructura deben acreditar
 aislamiento, egreso y reconciliación antes de proponer cierre. F04.06
 continúa abierta y no habilita producción ni autoriza F05 por sí sola.
+
+## Candidato de reconciliación automática sandbox
+
+El servicio dedicado `sync` usa el rol `opsentis_sync` (migración 013), sin
+permisos de onboarding, identidades, secretos ni CMDB operativo de escritura.
+La red Docker interna solo lo conecta a la base de datos. La lista
+`SYNC_TENANT_IDS` vacía deshabilita el procesamiento; configurar UUIDs de
+tenants autorizados y una contraseña distinta `SYNC_DB_PASSWORD` mediante
+el entorno sandbox. El owner debe activar cada mapping probado en la UI.
+Pausar, volver a probar, modificar o revocar detiene la autorización;
+archivar ambiente/proyecto excluye la reconciliación. Se reutilizan las
+revisiones, cursors, lock por tenant y generaciones completas de F04.05.
+El job revisa cada tenant por turno, un mapping vencido cada segundo;
+cada mapping tiene intervalo mínimo de un minuto. Eventos de sistema
+`integration.sync_automatic` registran éxito/fallo sin credenciales.
+No se exige ni se usa la GitHub App en este proceso.
+
+Gate candidato: `tests/db/sync-ci.sh` usa dos tenants sintéticos con el mismo
+UUID de mapping, prueba alcance, permisos, concurrencia, revocación y
+archivo, verifica la configuración de red interna; no es un registro de
+tráfico de una integración remota. Acreditación pendiente del CI exacto.
+R04-02: implementación automática sandbox candidata. R04-01 sigue abierto:
+conector GitHub multi-tenant real, host/egress de infraestructura y
+auditoría de tráfico todavía pendientes. R04-03: salud unknown; sin
+disponibilidad medida. No se autoriza producción ni se cierra F04.
