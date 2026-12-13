@@ -127,3 +127,5 @@ R04-02: implementación automática sandbox candidata. R04-01 sigue abierto:
 conector GitHub multi-tenant real, host/egress de infraestructura y
 auditoría de tráfico todavía pendientes. R04-03: salud unknown; sin
 disponibilidad medida. No se autoriza producción ni se cierra F04.
+
+CI #53 ([run 49154488436](https://github.com/CelizD/OPSENTIS/actions/runs/49154488436)) aprobado; PR #18 integrado a main en 1d5fa1d43310fd1f291ad924edd2c58a7bb6131b. CI #54 ([run 49155241441](https://github.com/CelizD/OPSENTIS/actions/runs/49155241441)) falló en la prueba F02.02: 13 migraciones aplicadas frente a 12 esperadas. Se actualizó la expectativa de la prueba al incorporar 013; se mantienen todas las comprobaciones de RLS. Requiere nuevo CI verde.
