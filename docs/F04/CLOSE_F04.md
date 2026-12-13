@@ -129,3 +129,13 @@ auditoría de tráfico todavía pendientes. R04-03: salud unknown; sin
 disponibilidad medida. No se autoriza producción ni se cierra F04.
 
 CI #53 ([run 49154488436](https://github.com/CelizD/OPSENTIS/actions/runs/49154488436)) aprobado; PR #18 integrado a main en 1d5fa1d43310fd1f291ad924edd2c58a7bb6131b. CI #54 ([run 49155241441](https://github.com/CelizD/OPSENTIS/actions/runs/49155241441)) falló en la prueba F02.02: 13 migraciones aplicadas frente a 12 esperadas. Se actualizó la expectativa de la prueba al incorporar 013; se mantienen todas las comprobaciones de RLS. Requiere nuevo CI verde.
+
+### Candidato de reconciliación autenticada (migración 014)
+
+Se implementa una ruta de importación de metadatos GitHub con vínculo
+explícito, modo real o sintético separado, RLS, revisión monotónica y
+auditoría; workflow protegido manual en sandbox desechable. La CLI recibe
+solo la observación mínima tras revocación del token, no credenciales.
+Faltan CI exacto del candidato, ejecución protegida real, infraestructura
+persistente autorizada con programación y evidencia independiente de egreso.
+Consúltese GITHUB_PILOT.md. No se declara F04 cerrada.

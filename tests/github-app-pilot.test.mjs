@@ -64,7 +64,18 @@ function fixture(responses, config = env) {
 
 test("scoped token, signed App JWT, remote revoke and post-revoke denial", async () => {
   const f = fixture([issued(), listed(), empty(204), empty(401)]);
-  await f.run();
+  const observation = await f.run();
+  assert.deepEqual(Object.keys(observation).sort(), [
+    "observedAt",
+    "provider",
+    "repositoryId",
+    "scope",
+    "simulated",
+    "tokenRevoked",
+  ]);
+  assert.equal(observation.repositoryId, repoId);
+  assert.equal(observation.tokenRevoked, true);
+  assert.ok(!JSON.stringify(observation).includes(token));
   assert.deepEqual(
     f.calls.map((c) => [c.method, c.path]),
     [

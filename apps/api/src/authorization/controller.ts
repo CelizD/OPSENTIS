@@ -256,7 +256,12 @@ export class AuthorizationService implements OnApplicationShutdown {
         "SELECT i.id,i.version,COALESCE(s.revision,0) AS revision,s.cursor,s.last_success,s.failure_code,(SELECT count(*)::int FROM opsentis.integration_snapshots r WHERE r.tenant_id=i.tenant_id AND r.mapping_id=i.id AND r.mapping_version=i.version AND r.generation=s.completed_generation) AS resources FROM opsentis.integration_onboarding i LEFT JOIN opsentis.integration_sync s ON s.tenant_id=i.tenant_id AND s.mapping_id=i.id AND s.mapping_version=i.version JOIN opsentis.environments e ON e.tenant_id=i.tenant_id AND e.id=i.environment_id JOIN opsentis.projects p ON p.tenant_id=i.tenant_id AND p.id=i.project_id WHERE i.tenant_id=$1 AND i.state='tested' AND e.archived_at IS NULL AND p.archived_at IS NULL ORDER BY i.id LIMIT 100 OFFSET $2",
         [tenant, offset],
       );
+      const githubPilot = await c.query(
+        "SELECT id,project_id,environment_id,repository_id,observed_at,revision,simulated FROM opsentis.github_pilot_bindings WHERE tenant_id=$1 ORDER BY id LIMIT 100 OFFSET $2",
+        [tenant, offset],
+      );
       return {
+        githubPilot: githubPilot.rows,
         sync: sync.rows,
         onboarding: onboarding.rows,
         projects: projects.rows,

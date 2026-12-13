@@ -1,0 +1,41 @@
+name: OPSENTIS GitHub pilot reconciliation
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main'
+    environment: github-pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Generate disposable sandbox credentials
+        run: |
+          for name in REDIS_API_PASSWORD REDIS_WORKER_PASSWORD POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD MIGRATION_DB_PASSWORD SYNC_DB_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
+      - name: Prepare isolated database and importer
+        run: docker compose up -d --build --wait sync
+      - name: Obtain restricted GitHub metadata and revoke token
+        run: node scripts/integrations/github-app-pilot.mjs
+        env:
+          OPSENTIS_GITHUB_APP_ID: ${{ vars.OPSENTIS_GITHUB_APP_ID }}
+          OPSENTIS_GITHUB_INSTALLATION_ID: ${{ vars.OPSENTIS_GITHUB_INSTALLATION_ID }}
+          OPSENTIS_GITHUB_PRIVATE_KEY: ${{ secrets.OPSENTIS_GITHUB_PRIVATE_KEY }}
+          OPSENTIS_GITHUB_PILOT_EVIDENCE_FILE: ${{ runner.temp }}/opsentis-pilot-observation.json
+      - name: Reconcile real observation against isolated tenant bindings
+        run: sh tests/db/github-reconciliation-ci.sh real "$RUNNER_TEMP/opsentis-pilot-observation.json"
+      - if: always() && env.POSTGRES_PASSWORD != ''
+        run: |
+          rm -f "$RUNNER_TEMP/opsentis-pilot-observation.json"
+          docker compose down -v
