@@ -61,3 +61,10 @@ F02.01: migraciones y pruebas del catálogo en `packages/db/migrations` y `tests
 F02.03 incorpora ocho tablas operativas con RLS, índices y particiones hash; consultar [modelo operativo](docs/F02/F02.03.md).
 
 F02.04: repositorio transaccional de tickets y worker outbox opcional. Consulte [runbook](docs/F02/F02.04.md).
+
+## F04 — piloto GitHub persistente
+
+Para el sandbox de pruebas en una VM Linux dedicada, consultar
+[runbook cloud](docs/F04/CLOUD_SANDBOX.md). El instalador optativo no
+contrata ni configura infraestructura de terceros; mantiene las
+credenciales fuera del repositorio y no inicia una aplicación pública.

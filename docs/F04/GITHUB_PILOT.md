@@ -206,3 +206,17 @@ y prueba tenant autorizado, tenant denegado y desactivación con el importador
 periódico en modo --once. Destruye exclusivamente el sandbox desechable.
 Se requiere CI verde y ejecutar ese workflow real en main; la instalación
 local persistente aún no se ha efectuado ni acreditado.
+
+## ADR — Sandbox persistente en la nube (candidato)
+
+El owner sustituyó la prueba en su PC por una VM Linux dedicada en la nube.
+No cambia el software del piloto ni se declara listo para producción. La
+VM es temporal o persistente según la autorización del owner, sin datos
+de clientes, con un único repositorio y credencial dedicada de metadata.
+El procedimiento [CLOUD_SANDBOX.md](CLOUD_SANDBOX.md) prepara el entorno
+headless sin contratar proveedor ni desplegar infraestructura automáticamente.
+El inicio usa un nombre Compose fijo, credenciales distintas, estado privado
+fuera del checkout, volúmenes persistentes, red interna y proxy autorizado.
+No publica puertos de aplicación, PostgreSQL ni Redis. El panel web,
+TLS público, alta disponibilidad y backups de producción quedan fuera de
+esta prueba. El gate de salida F04 exige evidencia real de la VM autorizada.

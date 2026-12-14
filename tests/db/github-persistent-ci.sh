@@ -12,6 +12,8 @@ e=92000000-0000-0000-0000-000000000001
 compose() { docker compose -f compose.yaml -f compose.github-pilot.yaml "$@"; }
 db() { docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U opsentis -d opsentis "$@"; }
 trap 'compose rm -sf github-egress >/dev/null 2>&1 || true; rm -f "$fake"' EXIT
+# Validate the same optional cloud overlay without contacting GitHub.
+docker compose -f compose.yaml -f compose.github-pilot.yaml -f compose.f04-cloud.yaml config --quiet
 # Build the opt-in observer/importer, but do not start the credential-bearing observer.
 compose build github-egress github-observer github-importer
 compose up -d --wait --no-deps github-egress
