@@ -217,3 +217,23 @@ sintaxis shell y SHA256 aprobados. La configuración Compose cloud se añade
 al gate sintético Docker de CI; no se ha ejecutado localmente por ausencia
 del daemon. Tampoco se ha desplegado una VM ni probado la credencial real
 desde ella.
+
+## Candidato de corrección de cuota API (19 diciembre 2026)
+
+- PR #22 integrado (main 92d788116583822c61cd2a4fdb9f2524fb6a7a4e);
+  CI #63 ([49176622830](https://github.com/CelizD/OPSENTIS/actions/runs/49176622830))
+  y #64 ([49198154918](https://github.com/CelizD/OPSENTIS/actions/runs/49198154918))
+  aprobados para sandbox. El instalador cloud no acredita una VM real.
+- El piloto público programado #12 falló por rate_limited; #15 aprobado.
+  Se incorpora el token efímero de solo lectura del runner y un máximo de
+  un reintento respetando el plazo de GitHub. Ver ADR en GITHUB_PILOT.md.
+  El gate sigue fallando si no obtiene evidencia real y se conserva la
+  revocación local. No se confunde con la App dedicada.
+- Pendientes: CI del candidato exacto, workflow protegido de reconciliación
+  real (manual, main), validación persistente en VM autorizada, revisión de
+  riesgos y aprobación formal del owner. F04.06 continúa abierta; no F05.
+
+Verificación local: lint, formato, typecheck, build, 84 pruebas Vitest,
+16 pruebas Node (App, proxy e instalador), análisis estático (29 archivos)
+y SHA256 satisfactorios. No se ejecutó Docker ni una consulta autenticada
+real en el entorno local; se exige CI y ejecución protegida.

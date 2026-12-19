@@ -23,3 +23,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @opsentis/integrations build
       - run: node tests/db/github-public-pilot.mjs
+        env:
+          OPSENTIS_PUBLIC_RUNNER_TOKEN: ${{ github.token }}

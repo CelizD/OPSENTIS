@@ -220,3 +220,43 @@ fuera del checkout, volúmenes persistentes, red interna y proxy autorizado.
 No publica puertos de aplicación, PostgreSQL ni Redis. El panel web,
 TLS público, alta disponibilidad y backups de producción quedan fuera de
 esta prueba. El gate de salida F04 exige evidencia real de la VM autorizada.
+
+## ADR — Cuota API del piloto de metadatos públicos (19 diciembre 2026)
+
+Sustituye solo la restricción anterior de no usar credenciales en CI:
+la ejecución local continúa anónima por defecto. El job público de CI y
+el workflow programado inyectan exclusivamente el token automático del
+job (`github.token`, `contents: read`) en el step de consulta; no utilizan
+la clave privada, ID ni token de instalación de OPSENTIS Volantius Pilot.
+No se cambia el endpoint ni el método, no se habilitan redirects, no se
+cambia RLS y se sigue validando el ID y visibilidad pública del repositorio.
+No se expone el token en evidencia ni se intenta revocarlo remotamente:
+GitHub gestiona su vencimiento al terminar el job. La revocación de la
+instancia sigue siendo local y terminal. La prueba real de revocación de
+la App dedicada es independiente.
+
+Motivación: el schedule público #12
+([50299614523](https://github.com/CelizD/OPSENTIS/actions/runs/50299614523))
+falló por `rate_limited`; el #15
+([50486895493](https://github.com/CelizD/OPSENTIS/actions/runs/50486895493))
+terminó correctamente. GitHub limita normalmente las peticiones anónimas
+a 60/h por IP y el token automático a 1000/h por repositorio; siguen
+existiendo límites secundarios. No se intenta evadir ninguna cuota.
+Referencias:
+
+- https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+- https://docs.github.com/en/actions/concepts/security/github_token
+
+Ante 403/429, únicamente en modo runner, se permite un segundo GET si
+`Retry-After` o el reset primario indican una espera válida de hasta 60 s
+(más 1 s de margen); si ambos aplican se respeta la espera más larga.
+Sin plazo válido, con espera superior al presupuesto o tras un segundo
+403/429, falla el gate y se bloquea la instancia. No se cambia de identidad,
+no se reintenta 401, no se realizan peticiones adicionales de cuota y se
+cancela la espera si se revoca la instancia. Cada GET mantiene timeout
+15 s y límite de 64 KiB. El segundo GET debe devolver evidencia real 200;
+ningún fallo o throttle se convierte en éxito. La credencial dedicada no
+se modifica y sus operaciones de emisión y revocación no se reintentan.
+
+La ejecución protegida `github-pilot-reconciliation.yml` permanece manual
+y solo main; necesita evidencia propia. El owner aún no tiene VM contratada.
